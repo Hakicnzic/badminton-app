@@ -129,12 +129,8 @@ export function rerollGames(
   const resting = round.resting.filter((p) => eligible.has(p));
   const own = [...inTargets].filter((p) => eligible.has(p));
   const tiebreak = new Map([...resting, ...own].map((p) => [p, rng()]));
-  // Fair but still random: anyone within one game of the fewest counts as equal,
-  // so a one-game difference never locks someone out of every reshuffle.
-  const minGames = Math.min(...[...resting, ...own].map((p) => games.get(p) ?? 0));
-  const band = (p: PlayerId) => Math.max(0, (games.get(p) ?? 0) - minGames - 1);
   const byGames = (list: PlayerId[]) =>
-    list.slice().sort((a, b) => band(a) - band(b) || tiebreak.get(a)! - tiebreak.get(b)!);
+    list.slice().sort((a, b) => (games.get(a) ?? 0) - (games.get(b) ?? 0) || tiebreak.get(a)! - tiebreak.get(b)!);
   const order = mode === "fresh" ? [...byGames(resting), ...byGames(own)] : byGames([...resting, ...own]);
 
   // Take players in order, keeping locked pairs together.
