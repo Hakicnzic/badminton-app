@@ -7,7 +7,6 @@ import { bookingWindow, maxCourts } from "@/lib/courts";
 import { formatTime } from "@/lib/time";
 import type { CourtBooking } from "@/lib/types";
 import { BookingsEditor } from "./BookingsEditor";
-import { roundsFor } from "@/lib/scheduler";
 import { useAppStore } from "@/store/useAppStore";
 import { Button, Card, Stepper } from "./ui";
 
@@ -25,12 +24,12 @@ export function NewSessionForm() {
     { id: "c2", court: 2, start: "18:00", end: "21:00" },
   ]);
   const [minutesPerGame, setMinutesPerGame] = useState(10);
-  const [roundsOverride, setRoundsOverride] = useState<number | null>(null);
+  // Friends arrive at different times: start small and add rounds as people come.
+  const [totalRounds, setTotalRounds] = useState(2);
   const [useGlobalHistory, setUseGlobalHistory] = useState(false);
 
   const { start, end } = bookingWindow(bookings);
   const durationMinutes = end - start;
-  const totalRounds = roundsOverride ?? roundsFor(durationMinutes, minutesPerGame);
 
   const submit = () => {
     const id = createSession({
@@ -66,10 +65,7 @@ export function NewSessionForm() {
           </p>
           <BookingsEditor
             bookings={bookings}
-            onChange={(next) => {
-              setBookings(next);
-              setRoundsOverride(null);
-            }}
+            onChange={setBookings}
           />
         </div>
 
@@ -78,24 +74,25 @@ export function NewSessionForm() {
           <Stepper
             label="นาทีต่อเกม"
             value={minutesPerGame}
-            onChange={(v) => {
-              setMinutesPerGame(v);
-              setRoundsOverride(null);
-            }}
+            onChange={setMinutesPerGame}
             min={5}
             max={60}
             step={5}
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-pink-50 p-3 text-sm text-pink-900">
-          <span>
-            {hourText(start)}–{hourText(end)} ({durationMinutes / 60} ชม.) ÷ {minutesPerGame} นาที =
-          </span>
-          <span className="flex items-center gap-2 whitespace-nowrap">
-            <Stepper label="จำนวนรอบ" value={totalRounds} onChange={setRoundsOverride} min={1} max={100} />
-            รอบ
-          </span>
+        <div className="space-y-2 rounded-lg bg-pink-50 p-3 text-sm text-pink-900">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>เริ่มด้วย</span>
+            <span className="flex items-center gap-2 whitespace-nowrap">
+              <Stepper label="จำนวนรอบ" value={totalRounds} onChange={setTotalRounds} min={1} max={100} />
+              รอบ
+            </span>
+          </div>
+          <p className="text-xs text-pink-800">
+            เพื่อนมาไม่พร้อมกัน: เริ่มน้อย ๆ แล้วกด “+ จัดเพิ่มอีกรอบ” ในตารางคู่ทีหลัง ระบบจัดจากคนที่เช็คอินอยู่ตอนนั้น
+            (ตีครบทุกรอบก่อนหมดเวลา {hourText(end)} ระบบเพิ่มรอบให้เอง)
+          </p>
         </div>
 
         {hasOtherSessions && (

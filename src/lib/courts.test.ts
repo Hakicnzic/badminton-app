@@ -34,7 +34,7 @@ describe("court bookings", () => {
     expect(s.totalRounds).toBe(4);
     s = { ...s, ...fromBookings(s, [...s.bookings!, b(3, "22:00", "23:00")]) };
     expect(s.durationMinutes).toBe(180);
-    expect(s.totalRounds).toBe(6);
+    expect(s.totalRounds).toBe(4); // booking more keeps the round count; rounds are added by hand
     expect(courtsByRound(s, 6)).toEqual([[1, 2], [1, 2], [1, 2], [1, 2], [3], [3]]);
     expect(maxCourts(s.bookings!)).toBe(2);
   });

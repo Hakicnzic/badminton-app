@@ -80,7 +80,7 @@ export function courtsByRound(session: Session, rounds: number): number[][] {
 
 /** Session fields that follow from its bookings. Keeps every round that has a played or on-court game. */
 export function fromBookings(
-  session: Pick<Session, "minutesPerGame" | "rounds">,
+  session: Pick<Session, "minutesPerGame" | "rounds"> & { totalRounds?: number },
   bookings: CourtBooking[],
 ): Pick<Session, "bookings" | "startTime" | "durationMinutes" | "courts" | "totalRounds"> {
   const { start, end } = bookingWindow(bookings);
@@ -93,6 +93,7 @@ export function fromBookings(
     startTime: formatTime(start),
     durationMinutes: end - start,
     courts: maxCourts(bookings),
-    totalRounds: Math.max(roundsFor(end - start, session.minutesPerGame), lastLocked + 1),
+    // Keep the session's round count (rounds are added as people arrive); new sessions without one fill the time.
+    totalRounds: Math.max(session.totalRounds ?? roundsFor(end - start, session.minutesPerGame), lastLocked + 1),
   };
 }
