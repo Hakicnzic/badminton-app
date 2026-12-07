@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatTime, parseTime } from "@/lib/billing";
 import { roundsFor } from "@/lib/scheduler";
 import { useAppStore } from "@/store/useAppStore";
 import { Button, Card, Stepper, formatMinutes } from "./ui";
@@ -16,6 +17,7 @@ export function NewSessionForm() {
     () => `ก๊วนแบด ${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`,
   );
   const [courts, setCourts] = useState(2);
+  const [startTime, setStartTime] = useState("18:00");
   const [hours, setHours] = useState(3);
   const [minutesPerGame, setMinutesPerGame] = useState(15);
   const [roundsOverride, setRoundsOverride] = useState<number | null>(null);
@@ -33,6 +35,7 @@ export function NewSessionForm() {
       totalRounds,
       playerIds: [],
       useGlobalHistory,
+      startTime,
     });
     router.push(`/session/${id}`);
   };
@@ -47,6 +50,21 @@ export function NewSessionForm() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
+        </label>
+
+        <label className="block space-y-1">
+          <span className="text-sm font-medium text-slate-600">เริ่มกี่โมง</span>
+          <span className="flex items-center gap-2">
+            <input
+              type="time"
+              className="rounded-lg px-3 py-2 text-base ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
+              value={startTime}
+              onChange={(e) => e.target.value && setStartTime(e.target.value)}
+            />
+            <span className="text-sm text-slate-500">
+              ถึง {formatTime(parseTime(startTime) + durationMinutes)} · ใช้คิดค่าคอร์ทตามชั่วโมง
+            </span>
+          </span>
         </label>
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

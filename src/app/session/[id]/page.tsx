@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { BillingPanel } from "@/components/BillingPanel";
 import { PlayerPanel } from "@/components/PlayerPanel";
 import { PlayerTimeline } from "@/components/PlayerTimeline";
 import { ScheduleView } from "@/components/ScheduleView";
@@ -16,6 +17,7 @@ const tabs = [
   { key: "players", label: "เช็คอิน" },
   { key: "person", label: "รายคน" },
   { key: "stats", label: "สถิติ" },
+  { key: "bill", label: "คิดเงิน" },
 ] as const;
 type Tab = (typeof tabs)[number]["key"];
 
@@ -99,6 +101,7 @@ export default function SessionPage() {
       {tab === "players" && <PlayerPanel session={session} onPlanned={generate} />}
       {tab === "person" && <PlayerTimeline session={session} />}
       {tab === "stats" && <StatsMatrix session={session} />}
+      {tab === "bill" && <BillingPanel session={session} />}
     </main>
   );
 }

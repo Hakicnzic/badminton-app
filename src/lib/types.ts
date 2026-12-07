@@ -15,7 +15,25 @@ export interface Participant {
   active: boolean;
   /** First round index (0-based) this player can be scheduled in. */
   joinedRound: number;
+  /** Arrival time, HH:mm. Missing means from the start. */
+  arrivedAt?: string;
+  /** Time they left, HH:mm. Missing means they stayed to the end. */
+  leftAt?: string;
 }
+
+/** Money someone paid for the session: court booking, or shuttles. */
+export type Expense =
+  | { id: string; kind: "court"; payerId?: PlayerId; amount: number; note?: string }
+  | {
+      id: string;
+      kind: "shuttle";
+      payerId?: PlayerId;
+      quantity: number;
+      /** Price is per shuttle or per tube (12 shuttles). */
+      unit: "shuttle" | "tube";
+      unitPrice: number;
+      note?: string;
+    };
 
 /** A doubles game: two players per side. */
 export interface Match {
@@ -46,6 +64,8 @@ export interface Session {
   /** ISO date-time the session was created. */
   createdAt: string;
   courts: number;
+  /** Start time, HH:mm. The session runs for durationMinutes from here. */
+  startTime?: string;
   minutesPerGame: number;
   durationMinutes: number;
   totalRounds: number;
@@ -53,6 +73,7 @@ export interface Session {
   rounds: Round[];
   /** Also count games played in earlier sessions when avoiding repeats. */
   useGlobalHistory: boolean;
+  expenses?: Expense[];
   /** Fixed partners: each pair always plays on the same team. */
   lockedPairs?: [PlayerId, PlayerId][];
   /** Players or courts changed since the schedule was last made. */

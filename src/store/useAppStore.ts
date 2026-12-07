@@ -4,7 +4,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/scheduler";
 import { randomId, randomSeed } from "@/lib/random";
-import type { Match, Player, PlayerId, Session } from "@/lib/types";
+import type { Expense, Match, Player, PlayerId, Session } from "@/lib/types";
+import { nowTime } from "@/lib/billing";
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 export interface NewSessionInput {
   name: string;
@@ -14,6 +17,8 @@ export interface NewSessionInput {
   totalRounds: number;
   playerIds: PlayerId[];
   useGlobalHistory: boolean;
+  /** HH:mm */
+  startTime?: string;
 }
 
 export interface SettingsPatch {
@@ -23,6 +28,7 @@ export interface SettingsPatch {
   durationMinutes?: number;
   totalRounds?: number;
   useGlobalHistory?: boolean;
+  startTime?: string;
 }
 
 interface AppState {
@@ -52,6 +58,12 @@ interface AppState {
   /** Checks a roster player into a session (adds them if they are not in it yet). */
   checkIn: (sessionId: string, playerId: PlayerId) => void;
   checkOut: (sessionId: string, playerId: PlayerId) => void;
+
+  /** Edit arrival / leaving times (HH:mm; empty string clears). */
+  setTimes: (sessionId: string, playerId: PlayerId, times: { arrivedAt?: string; leftAt?: string }) => void;
+  addExpense: (sessionId: string, expense: DistributiveOmit<Expense, "id">) => void;
+  updateExpense: (sessionId: string, expense: Expense) => void;
+  removeExpense: (sessionId: string, id: string) => void;
 
   /** Two players always partner from now on (games already played or on court stay as they are). */
   lockPair: (sessionId: string, a: PlayerId, b: PlayerId) => void;
@@ -128,6 +140,7 @@ export const useAppStore = create<AppState>()(
             courts: input.courts,
             minutesPerGame: input.minutesPerGame,
             durationMinutes: input.durationMinutes,
+            startTime: input.startTime ?? "18:00",
             totalRounds: input.totalRounds,
             participants: input.playerIds.map((playerId) => ({ playerId, active: true, joinedRound: 0 })),
             rounds: [],
@@ -207,18 +220,52 @@ export const useAppStore = create<AppState>()(
             // A late arrival can play from the first game not yet played.
             const joinedRound = s.participants.length && s.rounds.length ? firstOpenRound(s.rounds) : 0;
             const existing = s.participants.find((p) => p.playerId === playerId);
+            // Arrival time is recorded at the first check-in; coming back clears the leaving time.
             const participants = existing
-              ? s.participants.map((p) => (p.playerId === playerId ? { ...p, active: true, joinedRound } : p))
-              : [...s.participants, { playerId, active: true, joinedRound }];
+              ? s.participants.map((p) =>
+                  p.playerId === playerId
+                    ? { ...p, active: true, joinedRound, arrivedAt: p.arrivedAt ?? nowTime(), leftAt: undefined }
+                    : p,
+                )
+              : [...s.participants, { playerId, active: true, joinedRound, arrivedAt: nowTime() }];
             return { ...s, participants, needsReplan: true };
           }),
 
         checkOut: (sessionId, playerId) =>
           updateSession(sessionId, (s) => ({
             ...s,
-            participants: s.participants.map((p) => (p.playerId === playerId ? { ...p, active: false } : p)),
+            participants: s.participants.map((p) =>
+              p.playerId === playerId ? { ...p, active: false, leftAt: nowTime() } : p,
+            ),
             needsReplan: true,
           })),
+
+        setTimes: (sessionId, playerId, times) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            participants: s.participants.map((p) => {
+              if (p.playerId !== playerId) return p;
+              const next = { ...p };
+              if (times.arrivedAt !== undefined) next.arrivedAt = times.arrivedAt || undefined;
+              if (times.leftAt !== undefined) next.leftAt = times.leftAt || undefined;
+              return next;
+            }),
+          })),
+
+        addExpense: (sessionId, expense) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            expenses: [...(s.expenses ?? []), { ...expense, id: randomId() } as Expense],
+          })),
+
+        updateExpense: (sessionId, expense) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            expenses: (s.expenses ?? []).map((e) => (e.id === expense.id ? expense : e)),
+          })),
+
+        removeExpense: (sessionId, id) =>
+          updateSession(sessionId, (s) => ({ ...s, expenses: (s.expenses ?? []).filter((e) => e.id !== id) })),
 
         lockPair: (sessionId, a, b) =>
           updateSession(sessionId, (s) => {
