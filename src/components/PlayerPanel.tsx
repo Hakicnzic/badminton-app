@@ -8,6 +8,7 @@ import { useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { computeBill, formatTime, hourChoices, hourText } from "@/lib/billing";
 import { sessionBookings } from "@/lib/courts";
 import { BookingsEditor } from "./BookingsEditor";
+import { ClockHint } from "./ClockHint";
 import { LockedPairs } from "./LockedPairs";
 import { Button, Card, Stepper, splitNames } from "./ui";
 
@@ -77,6 +78,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
           แตะชื่อเพื่อเช็คอิน (ลงชั่วโมงที่มาให้เอง แก้ได้ในช่อง “มา” · มาก่อนเวลาเริ่มนับเป็นเวลาเริ่ม) แตะอีกครั้งเมื่อกลับก่อน
           · กด “พัก” ถ้ายังอยู่แต่ขอพักไม่ลงเกม (ยังคิดชั่วโมงตามปกติ)
         </p>
+        <ClockHint session={session} />
 
         {checkInList.length > 0 ? (
           <div className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
