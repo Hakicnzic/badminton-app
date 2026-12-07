@@ -60,6 +60,19 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const ordered = [...session.rounds.filter((r) => !isDone(r)), ...session.rounds.filter(isDone)];
   const doneCount = session.rounds.filter(isDone).length;
 
+  const allDone = doneCount === session.rounds.length;
+  const addBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-pink-50 to-sky-50 p-3 ring-1 ring-pink-200">
+      <span className="text-sm text-slate-700">
+        {allDone
+          ? `ตีครบทุกรอบแล้ว${sessionOver(session) ? " และเลยเวลาเลิกแล้ว" : ""} — ยังตีต่อได้`
+          : `มีทั้งหมด ${session.rounds.length} รอบ`}{" "}
+        · เพิ่มรอบต่อท้าย จัดคู่จากประวัติทั้งหมด
+      </span>
+      <Button onClick={() => addRound(session.id)}>+ จัดเพิ่มอีกรอบ</Button>
+    </div>
+  );
+
   const jump = (i: number) =>
     document.getElementById(`round-${i + 1}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -92,15 +105,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
         เกมที่เริ่มหรือจบแล้วจะไม่ถูกเปลี่ยน และนับเป็นประวัติตอนจัดคู่ใหม่
       </p>
 
-      {doneCount === session.rounds.length && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-pink-50 to-sky-50 p-3 ring-1 ring-pink-200">
-          <span className="text-sm text-slate-700">
-            ตีครบทุกรอบแล้ว
-            {sessionOver(session) ? " และเลยเวลาเลิกแล้ว" : ""} — ยังตีต่อได้ ระบบจะจัดคู่ต่อจากประวัติทั้งหมด
-          </span>
-          <Button onClick={() => addRound(session.id)}>+ จัดเพิ่มอีกรอบ</Button>
-        </div>
-      )}
+      {doneCount === session.rounds.length && addBar}
 
       {ordered.map((r, i) => {
         const allPlayed = isDone(r);
@@ -108,6 +113,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
         const firstDone = allPlayed && (i === 0 || !isDone(ordered[i - 1]));
         return (
           <Fragment key={r.index}>
+            {firstDone && doneCount < session.rounds.length && addBar}
             {firstDone && <h3 className="pt-2 text-sm font-semibold text-slate-500">ตีจบแล้ว ({doneCount} รอบ)</h3>}
             <section
                 id={`round-${r.index + 1}`}
@@ -194,6 +200,8 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
           </Fragment>
         );
       })}
+      {doneCount === 0 && addBar}
+
       {editing && (
         <SwapSheet
           session={session}
