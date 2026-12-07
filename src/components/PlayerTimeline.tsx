@@ -49,6 +49,7 @@ export function PlayerTimeline({ session }: { session: Session }) {
               <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="px-3 py-2">รอบ</th>
+                  <th className="px-2 py-2">คอร์ท</th>
                   <th className="px-3 py-2">คู่กับ</th>
                   <th className="px-3 py-2">เจอ</th>
                 </tr>
@@ -66,10 +67,23 @@ export function PlayerTimeline({ session }: { session: Session }) {
                     opponents = theirs.map(name).join(" + ");
                   }
                   return (
-                    <tr key={r.index} className={m?.played ? "text-slate-400" : ""}>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                    <tr key={r.index} className={m?.played ? "bg-slate-50/60 text-slate-400" : ""}>
+                      <td className="px-3 py-2 font-semibold whitespace-nowrap tabular-nums">
                         {r.index + 1}
-                        {m && <span className="ml-1 text-xs text-slate-400">ค.{m.court}</span>}
+                        {m?.played && <span className="ml-1 text-xs font-normal">✓</span>}
+                      </td>
+                      <td className="px-2 py-2 whitespace-nowrap">
+                        {m ? (
+                          <span
+                            className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${
+                              m.played ? "bg-slate-200 text-slate-500" : "bg-sky-600 text-white"
+                            }`}
+                          >
+                            คอร์ท {m.court}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
                       </td>
                       {m ? (
                         <>
@@ -77,8 +91,14 @@ export function PlayerTimeline({ session }: { session: Session }) {
                           <td className="px-3 py-2">{opponents}</td>
                         </>
                       ) : (
-                        <td colSpan={2} className="px-3 py-2 text-slate-400">
-                          {resting ? "พัก" : "—"}
+                        <td colSpan={2} className="px-3 py-2">
+                          {resting ? (
+                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+                              พัก
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">ไม่ได้อยู่</span>
+                          )}
                         </td>
                       )}
                     </tr>
