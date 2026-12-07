@@ -320,5 +320,32 @@ describe("planSchedule", () => {
     expect(next.matches).toHaveLength(3);
     expectValidRounds([next], 3);
   });
+
+  it("สุ่มคู่ใหม่ can pick resting players who have one more game than others", () => {
+    // p1-p3 played round 1; in round 2 they rest with p9-p12, who haven't played yet.
+    const m = (id: string, court: number, p: string[]) => ({
+      id,
+      court,
+      teamA: [p[0], p[1]] as [string, string],
+      teamB: [p[2], p[3]] as [string, string],
+      played: false,
+    });
+    const rounds: Round[] = [
+      { index: 0, matches: [m("a", 1, ["p1", "p2", "p3", "p4"])], resting: [] },
+      {
+        index: 1,
+        matches: [m("b", 1, ["p5", "p6", "p7", "p8"])],
+        resting: ["p1", "p2", "p3", "p9", "p10", "p11", "p12"],
+      },
+    ];
+    const everyoneHere = new Set(ids(12));
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const next = rerollGames(rounds, 1, ["b"], everyoneHere, "fresh", createRng(seed))!;
+      const g = next.matches[0];
+      for (const p of [...g.teamA, ...g.teamB]) seen.add(p);
+    }
+    for (const p of ["p1", "p2", "p3"]) expect(seen).toContain(p);
+  });
 });
 
