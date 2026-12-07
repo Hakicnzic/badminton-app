@@ -53,6 +53,8 @@ export interface Session {
   rounds: Round[];
   /** Also count games played in earlier sessions when avoiding repeats. */
   useGlobalHistory: boolean;
+  /** Fixed partners: each pair always plays on the same team. */
+  lockedPairs?: [PlayerId, PlayerId][];
   /** Players or courts changed since the schedule was last made. */
   needsReplan?: boolean;
 }

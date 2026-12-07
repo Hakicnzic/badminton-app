@@ -53,6 +53,10 @@ interface AppState {
   checkIn: (sessionId: string, playerId: PlayerId) => void;
   checkOut: (sessionId: string, playerId: PlayerId) => void;
 
+  /** Two players always partner from now on (games already played or on court stay as they are). */
+  lockPair: (sessionId: string, a: PlayerId, b: PlayerId) => void;
+  unlockPair: (sessionId: string, a: PlayerId, b: PlayerId) => void;
+
   /** Remakes every game not marked played. */
   replan: (sessionId: string) => void;
 
@@ -76,6 +80,7 @@ function plan(session: Session, sessions: Session[], avoid: Pick<Match, "teamA" 
     courts: session.courts,
     participants: session.participants,
     existingRounds: session.rounds,
+    lockedPairs: session.lockedPairs ?? [],
     priorMatches: [...priorMatchesFor(sessions, session), ...avoid],
     seed: randomSeed(),
   });
@@ -213,6 +218,20 @@ export const useAppStore = create<AppState>()(
             ...s,
             participants: s.participants.map((p) => (p.playerId === playerId ? { ...p, active: false } : p)),
             needsReplan: true,
+          })),
+
+        lockPair: (sessionId, a, b) =>
+          updateSession(sessionId, (s) => {
+            const pairs = s.lockedPairs ?? [];
+            if (a === b || pairs.some((p) => p.includes(a) || p.includes(b))) return s;
+            return { ...s, lockedPairs: [...pairs, [a, b]], needsReplan: s.rounds.length > 0 };
+          }),
+
+        unlockPair: (sessionId, a, b) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            lockedPairs: (s.lockedPairs ?? []).filter((p) => !(p.includes(a) && p.includes(b))),
+            needsReplan: s.rounds.length > 0,
           })),
 
         replan: (sessionId) => {

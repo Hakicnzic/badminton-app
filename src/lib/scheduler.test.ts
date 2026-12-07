@@ -216,5 +216,50 @@ describe("planSchedule", () => {
     expect(replanned[0].matches[1].played).toBe(false);
     expectValidRounds(replanned, 2);
   });
+
+  it("keeps a locked pair on the same team, playing and resting together", () => {
+    const players = ids(10);
+    const lockedPairs: [string, string][] = [["p1", "p2"]];
+    const rounds = planSchedule({ totalRounds: 10, courts: 2, participants: everyone(players), lockedPairs, seed: 41 });
+    expectValidRounds(rounds, 2);
+    for (const r of rounds) {
+      const teams = r.matches.flatMap((m) => [m.teamA, m.teamB]);
+      const t1 = teams.find((t) => t.includes("p1"));
+      const t2 = teams.find((t) => t.includes("p2"));
+      expect(t1).toBe(t2); // same team, or both resting
+    }
+    const partner = partnerCounts(rounds);
+    // The other 8 have 28 possible pairs for 30 team slots, so at most a repeat or two.
+    for (const [key, c] of partner) if (key !== pairKey("p1", "p2")) expect(c).toBeLessThanOrEqual(2);
+    const h = historyFromMatches(allMatches(rounds));
+    const games = players.map((p) => h.gamesOf(p));
+    expect(Math.max(...games) - Math.min(...games)).toBeLessThanOrEqual(2);
+  });
+
+  it("applies a lock added mid-session to the games not played yet", () => {
+    const players = ids(8);
+    let rounds = planSchedule({ totalRounds: 8, courts: 2, participants: everyone(players), seed: 51 });
+    rounds = rounds.map((r) => (r.index < 3 ? { ...r, matches: r.matches.map((m) => ({ ...m, played: true })) } : r));
+    const replanned = planSchedule({
+      totalRounds: 8,
+      courts: 2,
+      participants: everyone(players),
+      existingRounds: rounds,
+      lockedPairs: [["p3", "p7"]],
+      seed: 52,
+    });
+    expect(replanned.slice(0, 3)).toEqual(rounds.slice(0, 3));
+    for (const r of replanned.slice(3)) {
+      const teams = r.matches.flatMap((m) => [m.teamA, m.teamB]);
+      expect(teams.find((t) => t.includes("p3"))).toContain("p7");
+    }
+  });
+
+  it("plays a locked player as a single when their partner is not here", () => {
+    const participants = everyone(ids(8));
+    participants[1] = { ...participants[1], active: false }; // p2 left
+    const rounds = planSchedule({ totalRounds: 4, courts: 1, participants, lockedPairs: [["p1", "p2"]], seed: 61 });
+    expect(allMatches(rounds).some((m) => [...m.teamA, ...m.teamB].includes("p1"))).toBe(true);
+  });
 });
 

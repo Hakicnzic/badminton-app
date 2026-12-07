@@ -1,6 +1,6 @@
 "use client";
 
-import { History } from "@/lib/history";
+import { History, pairKey } from "@/lib/history";
 import { firstOpenRound, isLocked } from "@/lib/scheduler";
 import type { Match, PlayerId, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
@@ -39,6 +39,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const cancelMatch = useAppStore((s) => s.cancelMatch);
   const notes = annotate(session);
   const current = firstOpenRound(session.rounds);
+  const lockedKeys = new Set((session.lockedPairs ?? []).map(([a, b]) => pairKey(a, b)));
 
   if (session.rounds.length === 0) {
     return (
@@ -138,6 +139,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                         match={m}
                         note={notes.get(m.id)}
                         name={name}
+                        lockedKeys={lockedKeys}
                         waitingForRound={waiting ? r.index : null}
                         ask={othersDone && !isLocked(m) && !waiting}
                         onPlayed={(played) => setMatchPlayed(session.id, m.id, played)}
@@ -172,11 +174,13 @@ function Team({
   name,
   repeat,
   side,
+  locked,
 }: {
   ids: PlayerId[];
   name: (id: PlayerId) => string;
   repeat: number;
   side: "a" | "b";
+  locked: boolean;
 }) {
   const box = side === "a" ? "bg-sky-100 ring-sky-200" : "bg-pink-100 ring-pink-200";
   const chip = side === "a" ? "text-sky-900 ring-sky-200" : "text-pink-900 ring-pink-200";
@@ -190,7 +194,11 @@ function Team({
           {name(id)}
         </div>
       ))}
-      {repeat > 0 && <div className="text-center text-xs text-amber-700">คู่กันครั้งที่ {repeat + 1}</div>}
+      {locked ? (
+        <div className="text-center text-xs text-slate-500">🔒 ล็อคคู่</div>
+      ) : (
+        repeat > 0 && <div className="text-center text-xs text-amber-700">คู่กันครั้งที่ {repeat + 1}</div>
+      )}
     </div>
   );
 }
@@ -203,6 +211,7 @@ function CourtColumn({
   match,
   note,
   name,
+  lockedKeys,
   waitingForRound,
   ask,
   onPlayed,
@@ -212,6 +221,7 @@ function CourtColumn({
   match: Match;
   note?: MatchNote;
   name: (id: PlayerId) => string;
+  lockedKeys: Set<string>;
   /** Previous game on this court (shown as round number) is still being played. */
   waitingForRound: number | null;
   /** Other courts in this round are done but this game is not started: ask what happened. */
@@ -233,11 +243,23 @@ function CourtColumn({
         คอร์ท {match.court}
         {playing && <span className="ml-1 text-xs font-medium">● กำลังตี</span>}
       </div>
-      <Team ids={match.teamA} name={name} repeat={note?.partnerBefore[0] ?? 0} side="a" />
+      <Team
+        ids={match.teamA}
+        name={name}
+        repeat={note?.partnerBefore[0] ?? 0}
+        side="a"
+        locked={lockedKeys.has(pairKey(...match.teamA))}
+      />
       <div className="-my-1 flex justify-center">
         <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">VS</span>
       </div>
-      <Team ids={match.teamB} name={name} repeat={note?.partnerBefore[1] ?? 0} side="b" />
+      <Team
+        ids={match.teamB}
+        name={name}
+        repeat={note?.partnerBefore[1] ?? 0}
+        side="b"
+        locked={lockedKeys.has(pairKey(...match.teamB))}
+      />
       {note && note.rematches.length > 0 && (
         <div className="text-xs text-slate-400">
           เคยเจอกัน: {note.rematches.map(([a, b]) => `${name(a)}–${name(b)}`).join(", ")}

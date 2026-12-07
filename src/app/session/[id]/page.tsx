@@ -74,7 +74,7 @@ export default function SessionPage() {
       ) : (
         session.needsReplan && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-            <span>ผู้เล่นหรือคอร์ทเปลี่ยน — จัดคู่ใหม่เฉพาะเกมที่ยังไม่ได้ติ๊ก “ตีแล้ว”</span>
+            <span>ผู้เล่น คอร์ท หรือคู่ที่ล็อคเปลี่ยน — จัดคู่ใหม่เฉพาะเกมที่ยังไม่ได้เริ่มตี</span>
             <Button onClick={generate}>จัดคู่ใหม่</Button>
           </div>
         )

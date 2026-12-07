@@ -1,4 +1,4 @@
-import { History, repeatScore } from "./history";
+import { History, pairKey, repeatScore } from "./history";
 import { createRng, randomId, shuffle } from "./random";
 import type { Match, Participant, PlayerId, Round } from "./types";
 
@@ -21,6 +21,8 @@ export interface PlanInput {
   seed?: number;
   /** Whole-schedule attempts; the best one is kept. */
   attempts?: number;
+  /** Fixed partners: each pair always plays on the same team, and plays or rests together. */
+  lockedPairs?: [PlayerId, PlayerId][];
 }
 
 export function roundsFor(durationMinutes: number, minutesPerGame: number): number {
@@ -75,9 +77,17 @@ function lastPlayedRound(rounds: Round[]): number {
   return -1;
 }
 
-function matchCost(h: History, a0: PlayerId, a1: PlayerId, b0: PlayerId, b1: PlayerId): number {
-  const pa = h.partnerCount(a0, a1);
-  const pb = h.partnerCount(b0, b1);
+function matchCost(
+  h: History,
+  locked: Set<string>,
+  a0: PlayerId,
+  a1: PlayerId,
+  b0: PlayerId,
+  b1: PlayerId,
+): number {
+  // A locked pair is meant to repeat, so it costs nothing.
+  const pa = locked.has(pairKey(a0, a1)) ? 0 : h.partnerCount(a0, a1);
+  const pb = locked.has(pairKey(b0, b1)) ? 0 : h.partnerCount(b0, b1);
   const o =
     h.opponentCount(a0, b0) ** 2 +
     h.opponentCount(a0, b1) ** 2 +
@@ -86,59 +96,82 @@ function matchCost(h: History, a0: PlayerId, a1: PlayerId, b0: PlayerId, b1: Pla
   return PARTNER_WEIGHT * (pa * pa + pb * pb) + o;
 }
 
-function slotCost(h: History, pos: PlayerId[], m: number): number {
-  const i = m * 4;
-  return matchCost(h, pos[i], pos[i + 1], pos[i + 2], pos[i + 3]);
-}
-
 /**
  * Split `players` (a multiple of 4) into games of 2 vs 2 with the lowest cost.
- * Random starts + hill climbing by swapping any two players.
+ * Locked pairs (both present) always end up on the same team.
+ * Random starts + hill climbing: swap two free players, or swap two whole teams.
  */
 export function assignTeams(
   players: PlayerId[],
   h: History,
   rng: () => number,
   restarts = 8,
+  lockedPairs: [PlayerId, PlayerId][] = [],
 ): { matches: [PlayerId, PlayerId, PlayerId, PlayerId][]; cost: number } {
   const k = Math.floor(players.length / 4);
   if (k === 0) return { matches: [], cost: 0 };
+  const group = players.slice(0, k * 4);
+  const inGroup = new Set(group);
+  const pairs = lockedPairs.filter(([a, b]) => inGroup.has(a) && inGroup.has(b));
+  const locked = new Set(pairs.map(([a, b]) => pairKey(a, b)));
+  const pinned = new Set(pairs.flat());
+  const singles = group.filter((p) => !pinned.has(p));
+
+  const cost = (pos: PlayerId[], m: number) => {
+    const i = m * 4;
+    return matchCost(h, locked, pos[i], pos[i + 1], pos[i + 2], pos[i + 3]);
+  };
 
   let best: PlayerId[] = [];
   let bestCost = Infinity;
 
   for (let r = 0; r < restarts; r++) {
-    const pos = shuffle(players.slice(0, k * 4), rng);
-    const costs = Array.from({ length: k }, (_, m) => slotCost(h, pos, m));
+    // Teams of two: locked pairs as they are, then free players paired at random.
+    const loose = shuffle(singles, rng);
+    const teams: PlayerId[][] = [...pairs.map((p) => [...p])];
+    for (let i = 0; i < loose.length; i += 2) teams.push([loose[i], loose[i + 1]]);
+    const pos = shuffle(teams, rng).flat();
+    const costs = Array.from({ length: k }, (_, m) => cost(pos, m));
     let total = costs.reduce((a, b) => a + b, 0);
+
+    const tryMove = (swaps: [number, number][]): boolean => {
+      const touched = [...new Set(swaps.flatMap(([i, j]) => [Math.floor(i / 4), Math.floor(j / 4)]))];
+      const before = touched.reduce((acc, m) => acc + costs[m], 0);
+      for (const [i, j] of swaps) [pos[i], pos[j]] = [pos[j], pos[i]];
+      const after = touched.map((m) => cost(pos, m));
+      const sum = after.reduce((x, y) => x + y, 0);
+      if (sum < before) {
+        touched.forEach((m, t) => (costs[m] = after[t]));
+        total += sum - before;
+        return true;
+      }
+      for (const [i, j] of swaps.slice().reverse()) [pos[i], pos[j]] = [pos[j], pos[i]];
+      return false;
+    };
 
     let improved = true;
     while (improved) {
       improved = false;
       const n = pos.length;
-      // Visit swaps in a random order so ties don't always resolve the same way.
+      // Visit moves in a random order so ties don't always resolve the same way.
       const order = shuffle(Array.from({ length: n }, (_, i) => i), rng);
       for (let x = 0; x < n; x++) {
         for (let y = x + 1; y < n; y++) {
           const i = order[x];
           const j = order[y];
-          const mi = Math.floor(i / 4);
-          const mj = Math.floor(j / 4);
-          // Swapping within the same team changes nothing.
-          if (mi === mj && Math.floor((i % 4) / 2) === Math.floor((j % 4) / 2)) continue;
-          [pos[i], pos[j]] = [pos[j], pos[i]];
-          const ci = slotCost(h, pos, mi);
-          const cj = mi === mj ? ci : slotCost(h, pos, mj);
-          const before = mi === mj ? costs[mi] : costs[mi] + costs[mj];
-          const after = mi === mj ? ci : ci + cj;
-          if (after < before) {
-            costs[mi] = ci;
-            costs[mj] = cj;
-            total += after - before;
-            improved = true;
-          } else {
-            [pos[i], pos[j]] = [pos[j], pos[i]];
-          }
+          // Same team: nothing changes. Locked players only move with their team.
+          if (Math.floor(i / 2) === Math.floor(j / 2)) continue;
+          if (pinned.has(pos[i]) || pinned.has(pos[j])) continue;
+          if (tryMove([[i, j]])) improved = true;
+        }
+      }
+      const teamOrder = shuffle(Array.from({ length: n / 2 }, (_, t) => t), rng);
+      for (let x = 0; x < teamOrder.length; x++) {
+        for (let y = x + 1; y < teamOrder.length; y++) {
+          const t1 = teamOrder[x];
+          const t2 = teamOrder[y];
+          if (Math.floor(t1 / 2) === Math.floor(t2 / 2)) continue; // same game: no change
+          if (tryMove([[t1 * 2, t2 * 2], [t1 * 2 + 1, t2 * 2 + 1]])) improved = true;
         }
       }
     }
@@ -170,16 +203,44 @@ function pickPlayers(
   slots: number,
   fair: Fairness,
   rng: () => number,
+  partnerOf: Map<PlayerId, PlayerId> = new Map(),
 ): { playing: PlayerId[]; resting: PlayerId[] } {
-  const tiebreak = new Map(pool.map((p) => [p, rng()]));
-  const sorted = pool.slice().sort((a, b) => {
-    const d = (fair.deficit.get(b) ?? 0) - (fair.deficit.get(a) ?? 0);
+  // A locked pair is one unit: both play or both rest.
+  const inPool = new Set(pool);
+  const units: PlayerId[][] = [];
+  for (const p of pool) {
+    const q = partnerOf.get(p);
+    if (q && inPool.has(q)) {
+      if (p < q) units.push([p, q]);
+    } else units.push([p]);
+  }
+  const owed = (u: PlayerId[]) => u.reduce((s, p) => s + (fair.deficit.get(p) ?? 0), 0) / u.length;
+  const rested = (u: PlayerId[]) => u.some((p) => fair.restedLast.has(p));
+  const tiebreak = new Map(units.map((u) => [u, rng()]));
+  units.sort((a, b) => {
+    const d = owed(b) - owed(a);
     if (Math.abs(d) > 1e-9) return d;
-    const r = Number(fair.restedLast.has(b)) - Number(fair.restedLast.has(a));
+    const r = Number(rested(b)) - Number(rested(a));
     if (r !== 0) return r;
     return tiebreak.get(a)! - tiebreak.get(b)!;
   });
-  return { playing: sorted.slice(0, slots), resting: sorted.slice(slots) };
+
+  const chosen: PlayerId[][] = [];
+  const left: PlayerId[][] = [];
+  let count = 0;
+  for (const u of units) {
+    if (count + u.length <= slots) {
+      chosen.push(u);
+      count += u.length;
+    } else left.push(u);
+  }
+  // Games need groups of four: give back whole units until it fits.
+  while (count % 4 !== 0 && chosen.length > 0) {
+    const u = chosen.pop()!;
+    count -= u.length;
+    left.unshift(u);
+  }
+  return { playing: chosen.flat(), resting: left.flat() };
 }
 
 function updateFairness(fair: Fairness, pool: PlayerId[], playing: Set<PlayerId>): void {
@@ -220,8 +281,15 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
     busyCourts = new Set(live.map((m) => m.court));
   };
 
+  const lockedPairs = input.lockedPairs ?? [];
+  const partnerOf = new Map<PlayerId, PlayerId>();
+  for (const [a, b] of lockedPairs) {
+    partnerOf.set(a, b);
+    partnerOf.set(b, a);
+  }
+
   const makeGames = (players: PlayerId[], courtNumbers: number[]): Match[] => {
-    const { matches: groups } = assignTeams(players, h, rng, players.length <= 8 ? 12 : 6);
+    const { matches: groups } = assignTeams(players, h, rng, players.length <= 8 ? 12 : 6, lockedPairs);
     const made: Match[] = groups.map((g, i) => ({
       id: randomId(rng),
       court: courtNumbers[i],
@@ -257,12 +325,12 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
 
     // Courts that are free now: nobody who is still on court.
     const ready = pool.filter((p) => !stillOnCourt.has(p));
-    const first = pickPlayers(ready, Math.min(freeNow.length, Math.floor(ready.length / 4)) * 4, fair, rng);
+    const first = pickPlayers(ready, Math.min(freeNow.length, Math.floor(ready.length / 4)) * 4, fair, rng, partnerOf);
     const freshNow = makeGames(first.playing, freeNow);
 
     // Courts still busy: anyone left, including the players finishing there.
     const rest = [...first.resting, ...pool.filter((p) => stillOnCourt.has(p))];
-    const second = pickPlayers(rest, Math.min(freeLater.length, Math.floor(rest.length / 4)) * 4, fair, rng);
+    const second = pickPlayers(rest, Math.min(freeLater.length, Math.floor(rest.length / 4)) * 4, fair, rng, partnerOf);
     const freshLater = makeGames(second.playing, freeLater);
 
     const playingSet = new Set([...busy, ...first.playing, ...second.playing]);
@@ -279,7 +347,9 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
   // Lower is better: partner repeats, then opponent repeats, then uneven game counts.
   const gameCounts = input.participants.map((p) => h.gamesOf(p.playerId));
   const spread = gameCounts.length ? Math.max(...gameCounts) - Math.min(...gameCounts) : 0;
-  return { rounds, score: [repeatScore(h.partner), repeatScore(h.opponent), spread] };
+  const lockedKeys = new Set(lockedPairs.map(([a, b]) => pairKey(a, b)));
+  const partnerRepeats = new Map([...h.partner].filter(([key]) => !lockedKeys.has(key)));
+  return { rounds, score: [repeatScore(partnerRepeats), repeatScore(h.opponent), spread] };
 }
 
 function better(a: Attempt["score"], b: Attempt["score"]): boolean {

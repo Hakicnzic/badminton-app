@@ -5,6 +5,7 @@ import { useState } from "react";
 import { firstOpenRound, roundsFor } from "@/lib/scheduler";
 import type { Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
+import { LockedPairs } from "./LockedPairs";
 import { Button, Card, Stepper, splitNames } from "./ui";
 
 /** Check-ins, late arrivals, courts and replanning. */
@@ -23,6 +24,11 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
   const [playedThrough, setPlayedThroughChoice] = useState<string>("keep");
 
   const hasSchedule = session.rounds.length > 0;
+  const lockedWith = new Map<string, string>();
+  for (const [a, b] of session.lockedPairs ?? []) {
+    lockedWith.set(a, b);
+    lockedWith.set(b, a);
+  }
   // Everyone in this session first (in check-in order), then the rest of the roster.
   const inSession = new Set(session.participants.map((p) => p.playerId));
   const checkInList = [
@@ -86,6 +92,11 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
                     <span className="block text-xs text-pink-100">เริ่มรอบ {joinedRound + 1}</span>
                   )}
                   {!here && left && <span className="block text-xs text-slate-400">กลับแล้ว</span>}
+                  {lockedWith.get(id) && (
+                    <span className={`block truncate text-xs ${here ? "text-pink-100" : "text-slate-400"}`}>
+                      🔒 คู่กับ {name(lockedWith.get(id)!)}
+                    </span>
+                  )}
                 </span>
               </button>
             ))}
@@ -127,6 +138,8 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
           </>
         )}
       </Card>
+
+      <LockedPairs session={session} />
 
       <Card className="space-y-4">
         <h2 className="font-semibold">คอร์ทและเวลา</h2>
