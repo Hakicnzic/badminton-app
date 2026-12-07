@@ -94,9 +94,11 @@ export function repairMatch(rounds: Round[], matchId: string, lockedPairs: [Play
 
 /**
  * Pair some unplayed games of one round again, leaving every other game as it is.
- * - "fresh": bring in people resting this round first (fewest games first), and the
+ * - "fresh": bring in people resting this round first (most owed a game first), and the
  *   game's own players only if there aren't enough resting.
- * - "any": draw from everyone in those games plus the resting, fewest games first.
+ * - "any": draw from everyone in those games plus the resting, most owed first.
+ * "Owed" counts only the rounds each person was there for, so late arrivals and the
+ * people who were here early start level.
  * The players left out go to resting. Teams are split for the fewest repeats.
  */
 export function rerollGames(
@@ -115,22 +117,31 @@ export function rerollGames(
   const targetIds = new Set(targets.map((m) => m.id));
   const inTargets = new Set(targets.flatMap((m) => [...m.teamA, ...m.teamB]));
 
-  // History: every other game in the schedule. Games so far: rounds up to this one.
+  // History: every other game in the schedule.
   const h = new History();
-  const games = new Map<PlayerId, number>();
+  for (const r of rounds) for (const m of r.matches) if (!targetIds.has(m.id)) h.addMatch(m);
+
+  // Who is owed a game, counted only over rounds each person was there for (the same
+  // measure the planner uses). Early arrivals who played every game while few were
+  // here are not behind or ahead: counting starts fresh for everyone who joins later.
+  const owed = new Map<PlayerId, number>();
   for (const r of rounds) {
-    for (const m of r.matches) {
-      if (targetIds.has(m.id)) continue;
-      h.addMatch(m);
-      if (r.index <= roundIndex) for (const p of [...m.teamA, ...m.teamB]) games.set(p, (games.get(p) ?? 0) + 1);
-    }
+    if (r.index >= roundIndex) break;
+    const playing = new Set(r.matches.flatMap((m) => [...m.teamA, ...m.teamB]));
+    const present = [...playing, ...r.resting];
+    if (present.length === 0) continue;
+    const share = playing.size / present.length;
+    for (const p of present) owed.set(p, (owed.get(p) ?? 0) + share - (playing.has(p) ? 1 : 0));
   }
 
   const resting = round.resting.filter((p) => eligible.has(p));
   const own = [...inTargets].filter((p) => eligible.has(p));
   const tiebreak = new Map([...resting, ...own].map((p) => [p, rng()]));
   const byGames = (list: PlayerId[]) =>
-    list.slice().sort((a, b) => (games.get(a) ?? 0) - (games.get(b) ?? 0) || tiebreak.get(a)! - tiebreak.get(b)!);
+    list.slice().sort((a, b) => {
+      const d = (owed.get(b) ?? 0) - (owed.get(a) ?? 0);
+      return Math.abs(d) > 1e-9 ? d : tiebreak.get(a)! - tiebreak.get(b)!;
+    });
   const order = mode === "fresh" ? [...byGames(resting), ...byGames(own)] : byGames([...resting, ...own]);
 
   // Take players in order, keeping locked pairs together.

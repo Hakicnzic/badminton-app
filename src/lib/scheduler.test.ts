@@ -331,7 +331,8 @@ describe("planSchedule", () => {
       played: false,
     });
     const rounds: Round[] = [
-      { index: 0, matches: [m("a", 1, ["p1", "p2", "p3", "p4"])], resting: [] },
+      // Everyone was here in round 1; p9-p12 sat out.
+      { index: 0, matches: [m("a", 1, ["p1", "p2", "p3", "p4"])], resting: ["p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12"] },
       {
         index: 1,
         matches: [m("b", 1, ["p5", "p6", "p7", "p8"])],
@@ -343,6 +344,43 @@ describe("planSchedule", () => {
       const g = next.matches[0];
       expect([...g.teamA, ...g.teamB].sort()).toEqual(["p10", "p11", "p12", "p9"]);
     }
+  });
+
+  it("people who came early start level with late arrivals when reshuffling", () => {
+    // Only p1-p4 were here for the first hour and played every game; p5-p12 arrive for round 3.
+    const m = (id: string, court: number, p: string[]) => ({
+      id,
+      court,
+      teamA: [p[0], p[1]] as [string, string],
+      teamB: [p[2], p[3]] as [string, string],
+      played: true,
+    });
+    const rounds: Round[] = [
+      { index: 0, matches: [m("a", 1, ["p1", "p2", "p3", "p4"])], resting: [] },
+      { index: 1, matches: [m("b", 1, ["p1", "p3", "p2", "p4"])], resting: [] },
+      {
+        index: 2,
+        matches: [{ ...m("c", 1, ["p5", "p6", "p7", "p8"]), played: false }],
+        resting: ["p1", "p2", "p3", "p4", "p9", "p10", "p11", "p12"],
+      },
+    ];
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const next = rerollGames(rounds, 2, ["c"], new Set(ids(12)), "fresh", createRng(seed))!;
+      for (const p of [...next.matches[0].teamA, ...next.matches[0].teamB]) seen.add(p);
+    }
+    // The early four are not held back for the games they played before others came.
+    for (const p of ["p1", "p2", "p3", "p4"]) expect(seen).toContain(p);
+  });
+
+  it("the planner also lets early arrivals keep playing once others come", () => {
+    const early = everyone(ids(4));
+    const late = everyone(["q1", "q2", "q3", "q4", "q5", "q6"], 6); // arrive after 6 rounds
+    const rounds = planSchedule({ totalRounds: 12, courts: 2, participants: [...early, ...late], seed: 95 });
+    const h = historyFromMatches(rounds.slice(6).flatMap((r) => r.matches));
+    const games = [...ids(4), "q1", "q2", "q3", "q4", "q5", "q6"].map((p) => h.gamesOf(p));
+    // From the moment everyone is here, games are shared evenly.
+    expect(Math.max(...games) - Math.min(...games)).toBeLessThanOrEqual(1);
   });
 });
 
