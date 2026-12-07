@@ -4,7 +4,7 @@ import { History, pairKey } from "@/lib/history";
 import { firstOpenRound, isLocked } from "@/lib/scheduler";
 import type { Match, PlayerId, Round, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Button, Card } from "./ui";
 
 interface MatchNote {
@@ -38,8 +38,11 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
   const setMatchPlaying = useAppStore((s) => s.setMatchPlaying);
   const cancelMatch = useAppStore((s) => s.cancelMatch);
+  const swapPlayer = useAppStore((s) => s.swapPlayer);
+  const [editing, setEditing] = useState<{ round: number; playerId: PlayerId } | null>(null);
   const notes = annotate(session);
   const current = firstOpenRound(session.rounds);
+  const onBreak = session.participants.filter((p) => p.active && p.sittingOut).map((p) => p.playerId);
   const lockedKeys = new Set((session.lockedPairs ?? []).map(([a, b]) => pairKey(a, b)));
 
   if (session.rounds.length === 0) {
@@ -84,6 +87,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
       </div>
       <p className="text-xs text-slate-500">
         แตะ “เริ่มตี” ตอนลงคอร์ท และ “ตีแล้ว” เมื่อจบเกม คอร์ทไหนว่างก่อนเริ่มเกมถัดไปได้เลยไม่ต้องรอคอร์ทอื่น
+        · แตะชื่อในเกมที่ยังไม่จบเพื่อเปลี่ยนคน
         เกมที่เริ่มหรือจบแล้วจะไม่ถูกเปลี่ยน และนับเป็นประวัติตอนจัดคู่ใหม่
       </p>
 
@@ -149,6 +153,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                           onPlayed={(played) => setMatchPlayed(session.id, m.id, played)}
                           onStart={() => setMatchPlaying(session.id, m.id)}
                           onCancel={() => cancelMatch(session.id, m.id)}
+                          onPick={(id) => setEditing({ round: r.index, playerId: id })}
                         />
                       );
                     })}
@@ -156,7 +161,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                 </div>
               )}
 
-              {r.resting.length > 0 && (
+              {(r.resting.length > 0 || (!allPlayed && onBreak.length > 0)) && (
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 px-3 py-2 text-sm">
                   <span className="font-medium text-slate-500">พัก</span>
                   {r.resting.map((id) => (
@@ -164,12 +169,111 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                       {name(id)}
                     </span>
                   ))}
+                  {!allPlayed &&
+                    onBreak
+                      .filter((id) => !r.resting.includes(id) && !r.matches.some((m) => [...m.teamA, ...m.teamB].includes(id)))
+                      .map((id) => (
+                        <span key={id} className="rounded-full bg-amber-100 px-2.5 py-0.5 font-medium text-amber-900">
+                          {name(id)} · ขอพัก
+                        </span>
+                      ))}
                 </div>
               )}
             </section>
           </Fragment>
         );
       })}
+      {editing && (
+        <SwapSheet
+          session={session}
+          roundIndex={editing.round}
+          playerId={editing.playerId}
+          name={name}
+          onPick={(replacement) => {
+            swapPlayer(session.id, editing.round, editing.playerId, replacement);
+            setEditing(null);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Choose who takes a player's place in one round. */
+function SwapSheet({
+  session,
+  roundIndex,
+  playerId,
+  name,
+  onPick,
+  onClose,
+}: {
+  session: Session;
+  roundIndex: number;
+  playerId: PlayerId;
+  name: (id: PlayerId) => string;
+  onPick: (id: PlayerId) => void;
+  onClose: () => void;
+}) {
+  const round = session.rounds[roundIndex];
+  const own = round.matches.find((m) => [...m.teamA, ...m.teamB].includes(playerId));
+  const inRound = new Set(round.matches.flatMap((m) => [...m.teamA, ...m.teamB]).concat(round.resting));
+  const groups: { title: string; ids: PlayerId[]; note?: (id: PlayerId) => string }[] = [
+    { title: "พักรอบนี้", ids: round.resting },
+    {
+      title: "อยู่คอร์ทอื่นรอบนี้ (สลับที่กัน)",
+      ids: round.matches.filter((m) => m !== own && !m.played).flatMap((m) => [...m.teamA, ...m.teamB]),
+      note: (id) => `คอร์ท ${round.matches.find((m) => [...m.teamA, ...m.teamB].includes(id))?.court}`,
+    },
+    {
+      title: "คนอื่นที่เช็คอินอยู่",
+      ids: session.participants.filter((p) => p.active && !inRound.has(p.playerId)).map((p) => p.playerId),
+      note: (id) => (session.participants.find((p) => p.playerId === id)?.sittingOut ? "พักอยู่" : ""),
+    },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-label={`เปลี่ยน ${name(playerId)}`}
+        className="max-h-[80vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold">
+            รอบ {roundIndex + 1}: เปลี่ยน <span className="text-pink-700">{name(playerId)}</span> เป็น…
+          </h3>
+          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">
+            ปิด
+          </button>
+        </div>
+        {groups.map(
+          (g) =>
+            g.ids.length > 0 && (
+              <div key={g.title} className="space-y-1.5">
+                <div className="text-xs font-medium text-slate-500">{g.title}</div>
+                <div className="flex flex-wrap gap-2">
+                  {g.ids.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onPick(id)}
+                      className="rounded-full bg-slate-100 px-3 py-2 text-sm font-medium text-slate-800 hover:bg-pink-100"
+                    >
+                      {name(id)}
+                      {g.note?.(id) && <span className="ml-1 text-xs text-slate-500">{g.note(id)}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ),
+        )}
+        <p className="text-xs text-slate-500">
+          {name(playerId)} จะไปพักรอบนี้ (หรือสลับไปคอร์ทของคนที่เลือก) · แก้ได้ทีละคน ทำซ้ำได้หลายคน
+        </p>
+      </div>
     </div>
   );
 }
@@ -180,25 +284,40 @@ function Team({
   repeat,
   side,
   locked,
+  onPick,
 }: {
   ids: PlayerId[];
   name: (id: PlayerId) => string;
   repeat: number;
   side: "a" | "b";
   locked: boolean;
+  /** When set, tapping a name lets you change who plays there. */
+  onPick?: (id: PlayerId) => void;
 }) {
   const box = side === "a" ? "bg-sky-100 ring-sky-200" : "bg-pink-100 ring-pink-200";
   const chip = side === "a" ? "text-sky-900 ring-sky-200" : "text-pink-900 ring-pink-200";
   return (
     <div className={`space-y-1 rounded-lg p-1 ring-1 ${box}`}>
-      {ids.map((id) => (
-        <div
-          key={id}
-          className={`truncate rounded-md bg-white px-2 py-1.5 text-center text-base leading-tight font-semibold ring-1 ${chip}`}
-        >
-          {name(id)}
-        </div>
-      ))}
+      {ids.map((id) =>
+        onPick ? (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onPick(id)}
+            title="แตะเพื่อเปลี่ยนคน"
+            className={`block w-full truncate rounded-md bg-white px-2 py-1.5 text-center text-base leading-tight font-semibold ring-1 hover:ring-2 ${chip}`}
+          >
+            {name(id)}
+          </button>
+        ) : (
+          <div
+            key={id}
+            className={`truncate rounded-md bg-white px-2 py-1.5 text-center text-base leading-tight font-semibold ring-1 ${chip}`}
+          >
+            {name(id)}
+          </div>
+        ),
+      )}
       {locked ? (
         <div className="text-center text-xs text-slate-500">🔒 ล็อคคู่</div>
       ) : (
@@ -222,6 +341,7 @@ function CourtColumn({
   onPlayed,
   onStart,
   onCancel,
+  onPick,
 }: {
   match: Match;
   note?: MatchNote;
@@ -234,6 +354,7 @@ function CourtColumn({
   onPlayed: (played: boolean) => void;
   onStart: () => void;
   onCancel: () => void;
+  onPick: (id: PlayerId) => void;
 }) {
   const playing = !!match.playing && !match.played;
   return (
@@ -254,6 +375,7 @@ function CourtColumn({
         repeat={note?.partnerBefore[0] ?? 0}
         side="a"
         locked={lockedKeys.has(pairKey(...match.teamA))}
+        onPick={match.played ? undefined : onPick}
       />
       <div className="-my-1 flex justify-center">
         <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">VS</span>
@@ -264,6 +386,7 @@ function CourtColumn({
         repeat={note?.partnerBefore[1] ?? 0}
         side="b"
         locked={lockedKeys.has(pairKey(...match.teamB))}
+        onPick={match.played ? undefined : onPick}
       />
       {note && note.rematches.length > 0 && (
         <div className="text-xs text-slate-400">

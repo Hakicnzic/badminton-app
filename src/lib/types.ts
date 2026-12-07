@@ -19,6 +19,18 @@ export interface Participant {
   arrivedAt?: string;
   /** Time they left, HH:mm. Missing means they stayed to the end. */
   leftAt?: string;
+  /** Still here (and paying) but taking a break: not put into new games. */
+  sittingOut?: boolean;
+}
+
+/** One court booked for a stretch of time. The same court number can appear twice (e.g. extended later). */
+export interface CourtBooking {
+  id: string;
+  court: number;
+  /** HH:mm */
+  start: string;
+  /** HH:mm; at or before start means after midnight. */
+  end: string;
 }
 
 /** Money someone paid for the session: court booking, or shuttles. */
@@ -74,6 +86,8 @@ export interface Session {
   /** Also count games played in earlier sessions when avoiding repeats. */
   useGlobalHistory: boolean;
   expenses?: Expense[];
+  /** Court bookings; the session runs from the first start to the last end. */
+  bookings?: CourtBooking[];
   /** Fixed partners: each pair always plays on the same team. */
   lockedPairs?: [PlayerId, PlayerId][];
   /** Players or courts changed since the schedule was last made. */

@@ -1,3 +1,5 @@
+import { bookedMinutes, bookingWindow, sessionBookings } from "./courts";
+import { formatTime, parseTime } from "./time";
 import type { Expense, PlayerId, Session } from "./types";
 
 /** Shuttles in one tube. */
@@ -5,16 +7,7 @@ export const SHUTTLES_PER_TUBE = 12;
 /** Minutes either side of the hour that still count as that hour. */
 const GRACE = 10;
 
-export function parseTime(t: string): number {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim());
-  if (!m) return NaN;
-  return Number(m[1]) * 60 + Number(m[2]);
-}
-
-export function formatTime(minutes: number): string {
-  const day = ((minutes % 1440) + 1440) % 1440;
-  return `${String(Math.floor(day / 60)).padStart(2, "0")}:${String(day % 60).padStart(2, "0")}`;
-}
+export { formatTime, parseTime };
 
 /** Clock time as people say it: 18 for 18:00, 22.30 for 22:30 (24-hour). */
 export function hourText(minutes: number): string {
@@ -132,8 +125,7 @@ export interface Bill {
 }
 
 export function sessionTimes(session: Session): { start: number; end: number } {
-  const start = parseTime(session.startTime ?? "18:00");
-  return { start, end: start + session.durationMinutes };
+  return bookingWindow(sessionBookings(session));
 }
 
 /**
@@ -155,15 +147,19 @@ export function computeBill(session: Session): Bill {
     return { playerId: p.playerId, from, to };
   });
 
-  // Court: cost per minute of the booking, each hour shared by whoever is there.
+  // Court: same price per court-hour; each hour costs what was booked in it, shared by whoever is there.
+  const bookings = sessionBookings(session);
   const court = new Map<PlayerId, number>(people.map((p) => [p.playerId, 0]));
-  const perMinute = end > start ? courtTotal / (end - start) : 0;
+  const booked = bookedMinutes(bookings, start, end);
+  const perCourtMinute = booked > 0 ? courtTotal / booked : 0;
   for (let s = start; s < end; s += 60) {
     const e = Math.min(end, s + 60);
+    const cost = perCourtMinute * bookedMinutes(bookings, s, e);
+    if (cost === 0) continue;
     const there = people.filter((p) => p.from <= s && p.to >= e);
     // Nobody billed for this hour: share it among everyone rather than lose it.
     const payers = there.length > 0 ? there : people;
-    for (const p of payers) court.set(p.playerId, court.get(p.playerId)! + (perMinute * (e - s)) / payers.length);
+    for (const p of payers) court.set(p.playerId, court.get(p.playerId)! + cost / payers.length);
   }
 
   const shuttleEach = people.length > 0 ? shuttleTotal / people.length : 0;

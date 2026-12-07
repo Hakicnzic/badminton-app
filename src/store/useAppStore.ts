@@ -4,8 +4,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/scheduler";
 import { randomId, randomSeed } from "@/lib/random";
-import type { Expense, Match, Player, PlayerId, Session } from "@/lib/types";
-import { arrivalHourNow, leaveHourNow } from "@/lib/billing";
+import { courtsByRound, fromBookings } from "@/lib/courts";
+import type { CourtBooking, Expense, Match, Participant, Player, PlayerId, Session } from "@/lib/types";
+import { arrivalHourNow, computeBill, leaveHourNow } from "@/lib/billing";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -19,6 +20,8 @@ export interface NewSessionInput {
   useGlobalHistory: boolean;
   /** HH:mm */
   startTime?: string;
+  /** Court bookings; when given they set courts, start, duration and rounds. */
+  bookings?: CourtBooking[];
 }
 
 export interface SettingsPatch {
@@ -59,6 +62,15 @@ interface AppState {
   checkIn: (sessionId: string, playerId: PlayerId) => void;
   checkOut: (sessionId: string, playerId: PlayerId) => void;
 
+  /** Take a break (still here and paying) or come back to play. Replan to apply. */
+  setSittingOut: (sessionId: string, playerId: PlayerId, sittingOut: boolean) => void;
+  /**
+   * In one round, put `replacement` where `playerId` is in a game not yet played. If the replacement
+   * is in another game of that round the two swap; otherwise `playerId` goes to resting.
+   */
+  swapPlayer: (sessionId: string, roundIndex: number, playerId: PlayerId, replacement: PlayerId) => void;
+  /** Replace the court bookings (e.g. add a court booked later). Updates times and rounds; replan to apply. */
+  setBookings: (sessionId: string, bookings: CourtBooking[]) => void;
   /** Edit arrival / leaving times (HH:mm; empty string clears). */
   setTimes: (sessionId: string, playerId: PlayerId, times: { arrivedAt?: string; leftAt?: string }) => void;
   addExpense: (sessionId: string, expense: DistributiveOmit<Expense, "id">) => void;
@@ -82,16 +94,34 @@ function priorMatchesFor(sessions: Session[], current: Session): Pick<Match, "te
     .flatMap((s) => s.rounds.flatMap((r) => r.matches.filter((m) => m.played)));
 }
 
+/**
+ * Who the planner may put into games: checked in, not on a break, and only from
+ * the round that matches their arrival hour.
+ */
+function schedulable(session: Session): Participant[] {
+  const bill = computeBill(session);
+  const from = new Map(bill.people.map((p) => [p.playerId, p.from]));
+  return session.participants.map((p) => {
+    const arrivedRound = Math.max(0, Math.ceil(((from.get(p.playerId) ?? bill.start) - bill.start) / session.minutesPerGame));
+    return {
+      ...p,
+      active: p.active && !p.sittingOut,
+      joinedRound: Math.max(p.joinedRound, arrivedRound),
+    };
+  });
+}
+
 function plan(session: Session, sessions: Session[], avoid: Pick<Match, "teamA" | "teamB">[] = []): Session {
-  const checkedIn = session.participants.filter((p) => p.active).length;
+  const checkedIn = session.participants.filter((p) => p.active && !p.sittingOut).length;
   const anyPlayed = session.rounds.some((r) => r.matches.some(isLocked));
   // Nothing to schedule until at least one game's worth of people have checked in.
   if (checkedIn < 4 && !anyPlayed) return { ...session, rounds: [], needsReplan: false };
   const rounds = planSchedule({
     totalRounds: session.totalRounds,
     courts: session.courts,
-    participants: session.participants,
+    participants: schedulable(session),
     existingRounds: session.rounds,
+    courtsByRound: courtsByRound(session, Math.max(session.totalRounds, session.rounds.length)),
     lockedPairs: session.lockedPairs ?? [],
     priorMatches: [...priorMatchesFor(sessions, session), ...avoid],
     seed: randomSeed(),
@@ -146,6 +176,10 @@ export const useAppStore = create<AppState>()(
             rounds: [],
             useGlobalHistory: input.useGlobalHistory,
           };
+          if (input.bookings && input.bookings.length > 0) {
+            const derived = fromBookings(draft, input.bookings);
+            Object.assign(draft, derived, { totalRounds: input.totalRounds || derived.totalRounds });
+          }
           const session = plan(draft, get().sessions);
           set((state) => ({ sessions: [session, ...state.sessions] }));
           return id;
@@ -240,9 +274,47 @@ export const useAppStore = create<AppState>()(
             needsReplan: true,
           })),
 
+        setSittingOut: (sessionId, playerId, sittingOut) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            participants: s.participants.map((p) => (p.playerId === playerId ? { ...p, sittingOut } : p)),
+            needsReplan: s.rounds.length > 0,
+          })),
+
+        swapPlayer: (sessionId, roundIndex, playerId, replacement) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            rounds: s.rounds.map((r) => {
+              if (r.index !== roundIndex || playerId === replacement) return r;
+              const sub = (id: PlayerId) => (id === playerId ? replacement : id === replacement ? playerId : id);
+              const inGame = (m: Match) => [...m.teamA, ...m.teamB].includes(playerId);
+              const target = r.matches.find(inGame);
+              if (!target || target.played) return r;
+              const other = r.matches.find((m) => m !== target && [...m.teamA, ...m.teamB].includes(replacement));
+              if (other?.played) return r; // never rewrite a finished game
+              const matches = r.matches.map((m) =>
+                m === target || m === other
+                  ? { ...m, teamA: m.teamA.map(sub) as [PlayerId, PlayerId], teamB: m.teamB.map(sub) as [PlayerId, PlayerId] }
+                  : m,
+              );
+              const resting = other
+                ? r.resting
+                : [...r.resting.filter((id) => id !== replacement), playerId];
+              return { ...r, matches, resting };
+            }),
+          })),
+
+        setBookings: (sessionId, bookings) =>
+          updateSession(sessionId, (s) => {
+            if (bookings.length === 0) return s;
+            return { ...s, ...fromBookings(s, bookings), needsReplan: s.rounds.length > 0 };
+          }),
+
         setTimes: (sessionId, playerId, times) =>
           updateSession(sessionId, (s) => ({
             ...s,
+            // A new arrival hour changes which rounds they can play in.
+            needsReplan: s.needsReplan || (times.arrivedAt !== undefined && s.rounds.length > 0),
             participants: s.participants.map((p) => {
               if (p.playerId !== playerId) return p;
               const next = { ...p };

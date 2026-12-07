@@ -21,6 +21,8 @@ export interface PlanInput {
   seed?: number;
   /** Whole-schedule attempts; the best one is kept. */
   attempts?: number;
+  /** Court numbers usable in each round (from bookings). Rounds past the list use courts 1..courts. */
+  courtsByRound?: number[][];
   /** Fixed partners: each pair always plays on the same team, and plays or rests together. */
   lockedPairs?: [PlayerId, PlayerId][];
 }
@@ -319,7 +321,8 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
       .filter((p) => p.active && p.joinedRound <= ri && !busy.has(p.playerId))
       .map((p) => p.playerId);
     const usedCourts = new Set(fixed.map((m) => m.court));
-    const open = Array.from({ length: courts }, (_, i) => i + 1).filter((c) => !usedCourts.has(c));
+    const available = input.courtsByRound?.[ri] ?? Array.from({ length: courts }, (_, i) => i + 1);
+    const open = available.filter((c) => !usedCourts.has(c));
     const freeNow = open.filter((c) => !busyCourts.has(c));
     const freeLater = open.filter((c) => busyCourts.has(c));
 

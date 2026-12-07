@@ -10,6 +10,8 @@ import {
   hourText,
   sessionTimes,
 } from "@/lib/billing";
+import { sessionBookings } from "@/lib/courts";
+import { parseTime } from "@/lib/time";
 import type { Expense, PlayerId, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { Button, Card } from "./ui";
@@ -30,7 +32,6 @@ function shuttleText(count: number): string {
 export function BillingPanel({ session }: { session: Session }) {
   const name = usePlayerNames();
   const setTimes = useAppStore((s) => s.setTimes);
-  const updateSettings = useAppStore((s) => s.updateSettings);
   const addExpense = useAppStore((s) => s.addExpense);
   const updateExpense = useAppStore((s) => s.updateExpense);
   const removeExpense = useAppStore((s) => s.removeExpense);
@@ -93,16 +94,12 @@ export function BillingPanel({ session }: { session: Session }) {
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">เวลามา–กลับ</h2>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            เริ่ม
-            <HourSelect
-              value={start}
-              options={Array.from({ length: 24 }, (_, h) => h * 60)}
-              onChange={(m) => updateSettings(session.id, { startTime: formatTime(m) })}
-              label="เวลาเริ่ม"
-            />
-            <span>ถึง {hourText(end)} น.</span>
-          </label>
+          <span className="text-sm text-slate-600">
+            {hourText(start)}–{hourText(end)} น. · คอร์ท{" "}
+            {sessionBookings(session)
+              .map((b) => `${b.court} (${hourText(parseTime(b.start))}–${hourText(parseTime(b.end))})`)
+              .join(", ")}
+          </span>
         </div>
         <p className="text-xs text-slate-500">
           เช็คอินแล้วระบบลงชั่วโมงให้เอง: มา 18.50 → 19, มา 19.10 หรือ 19.30 → 19 · กลับ 20.05 → 20, กลับ 20.30 → 21
@@ -284,7 +281,10 @@ export function BillingPanel({ session }: { session: Session }) {
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-slate-500">ค่าคอร์ทหารทีละชั่วโมงตามคนที่อยู่ · ยอดต้องจ่ายปัดเศษขึ้นเป็นบาท</p>
+        <p className="text-xs text-slate-500">
+          ค่าคอร์ทคิดราคาต่อคอร์ท-ชั่วโมงเท่ากัน แต่ละชั่วโมงคิดตามจำนวนคอร์ทที่จองในชั่วโมงนั้น หารคนที่อยู่ ·
+          ยอดต้องจ่ายปัดเศษขึ้นเป็นบาท
+        </p>
 
         {bill.transfers.length > 0 && (
           <div className="space-y-1.5">

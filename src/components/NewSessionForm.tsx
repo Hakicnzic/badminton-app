@@ -2,10 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatTime, hourText, parseTime } from "@/lib/billing";
+import { hourText } from "@/lib/billing";
+import { bookingWindow, maxCourts } from "@/lib/courts";
+import { formatTime } from "@/lib/time";
+import type { CourtBooking } from "@/lib/types";
+import { BookingsEditor } from "./BookingsEditor";
 import { roundsFor } from "@/lib/scheduler";
 import { useAppStore } from "@/store/useAppStore";
-import { Button, Card, Stepper, formatMinutes } from "./ui";
+import { Button, Card, Stepper } from "./ui";
 
 /** Session settings only. Who came is decided on the check-in screen that opens next. */
 export function NewSessionForm() {
@@ -16,26 +20,29 @@ export function NewSessionForm() {
   const [name, setName] = useState(
     () => `ก๊วนแบด ${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`,
   );
-  const [courts, setCourts] = useState(2);
-  const [startTime, setStartTime] = useState("18:00");
-  const [hours, setHours] = useState(3);
+  const [bookings, setBookings] = useState<CourtBooking[]>(() => [
+    { id: "c1", court: 1, start: "18:00", end: "21:00" },
+    { id: "c2", court: 2, start: "18:00", end: "21:00" },
+  ]);
   const [minutesPerGame, setMinutesPerGame] = useState(15);
   const [roundsOverride, setRoundsOverride] = useState<number | null>(null);
   const [useGlobalHistory, setUseGlobalHistory] = useState(false);
 
-  const durationMinutes = Math.round(hours * 60);
+  const { start, end } = bookingWindow(bookings);
+  const durationMinutes = end - start;
   const totalRounds = roundsOverride ?? roundsFor(durationMinutes, minutesPerGame);
 
   const submit = () => {
     const id = createSession({
       name,
-      courts,
+      courts: maxCourts(bookings),
       minutesPerGame,
       durationMinutes,
       totalRounds,
       playerIds: [],
       useGlobalHistory,
-      startTime,
+      startTime: formatTime(start),
+      bookings,
     });
     router.push(`/session/${id}`);
   };
@@ -52,65 +59,38 @@ export function NewSessionForm() {
           />
         </label>
 
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-slate-600">เริ่มกี่โมง</span>
-          <span className="flex items-center gap-2">
-            <select
-              className="rounded-lg bg-white px-3 py-2 text-base tabular-nums ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
-              value={parseTime(startTime)}
-              onChange={(e) => setStartTime(formatTime(Number(e.target.value)))}
-              aria-label="เวลาเริ่ม"
-            >
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h * 60}>
-                  {h} น.
-                </option>
-              ))}
-            </select>
-            <span className="text-sm text-slate-500">
-              ถึง {hourText(parseTime(startTime) + durationMinutes)} น. · ใช้คิดค่าคอร์ทตามชั่วโมง
-            </span>
-          </span>
-        </label>
+        <div className="space-y-1">
+          <div className="text-sm font-medium text-slate-600">คอร์ทที่จอง</div>
+          <p className="text-xs text-slate-500">
+            แต่ละคอร์ทตั้งเวลาแยกได้ เช่น คอร์ท 1 18–20 คอร์ท 2 19–21 · จองเพิ่มทีหลังได้ในแท็บเช็คอิน
+          </p>
+          <BookingsEditor
+            bookings={bookings}
+            onChange={(next) => {
+              setBookings(next);
+              setRoundsOverride(null);
+            }}
+          />
+        </div>
 
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <div className="space-y-1">
-            <div className="text-sm font-medium text-slate-600">จำนวนคอร์ท</div>
-            <Stepper label="คอร์ท" value={courts} onChange={setCourts} min={1} max={20} />
-          </div>
-          <div className="space-y-1">
-            <div className="text-sm font-medium text-slate-600">ตีกี่ชั่วโมง</div>
-            <Stepper
-              label="ชั่วโมง"
-              value={hours}
-              onChange={(v) => {
-                setHours(v);
-                setRoundsOverride(null);
-              }}
-              min={0.5}
-              max={12}
-              step={0.5}
-            />
-          </div>
-          <div className="space-y-1">
-            <div className="text-sm font-medium text-slate-600">นาทีต่อเกม</div>
-            <Stepper
-              label="นาทีต่อเกม"
-              value={minutesPerGame}
-              onChange={(v) => {
-                setMinutesPerGame(v);
-                setRoundsOverride(null);
-              }}
-              min={5}
-              max={60}
-              step={5}
-            />
-          </div>
+        <div className="space-y-1">
+          <div className="text-sm font-medium text-slate-600">นาทีต่อเกม</div>
+          <Stepper
+            label="นาทีต่อเกม"
+            value={minutesPerGame}
+            onChange={(v) => {
+              setMinutesPerGame(v);
+              setRoundsOverride(null);
+            }}
+            min={5}
+            max={60}
+            step={5}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-pink-50 p-3 text-sm text-pink-900">
           <span>
-            {formatMinutes(durationMinutes)} ชม. ÷ {minutesPerGame} นาที =
+            {hourText(start)}–{hourText(end)} น. ({durationMinutes / 60} ชม.) ÷ {minutesPerGame} นาที =
           </span>
           <span className="flex items-center gap-2 whitespace-nowrap">
             <Stepper label="จำนวนรอบ" value={totalRounds} onChange={setRoundsOverride} min={1} max={100} />

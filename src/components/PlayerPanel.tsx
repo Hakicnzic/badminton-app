@@ -6,6 +6,8 @@ import { firstOpenRound, roundsFor } from "@/lib/scheduler";
 import type { Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { computeBill, formatTime, hourChoices, hourText } from "@/lib/billing";
+import { sessionBookings } from "@/lib/courts";
+import { BookingsEditor } from "./BookingsEditor";
 import { LockedPairs } from "./LockedPairs";
 import { Button, Card, Stepper, splitNames } from "./ui";
 
@@ -18,6 +20,8 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
   const checkIn = useAppStore((s) => s.checkIn);
   const checkOut = useAppStore((s) => s.checkOut);
   const setTimes = useAppStore((s) => s.setTimes);
+  const setBookings = useAppStore((s) => s.setBookings);
+  const setSittingOut = useAppStore((s) => s.setSittingOut);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
   const deleteSession = useAppStore((s) => s.deleteSession);
@@ -29,6 +33,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
   // Arrival hour as billed (arriving before the start counts as the start).
   const billedFrom = new Map(computeBill(session).people.map((p) => [p.playerId, p.from]));
   const arriveChoices = hourChoices(session).arrive;
+  const sitting = new Set(session.participants.filter((p) => p.sittingOut).map((p) => p.playerId));
   const lockedWith = new Map<string, string>();
   for (const [a, b] of session.lockedPairs ?? []) {
     lockedWith.set(a, b);
@@ -70,6 +75,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
         </div>
         <p className="text-xs text-slate-500">
           แตะชื่อเพื่อเช็คอิน (ลงชั่วโมงที่มาให้เอง แก้ได้ในช่อง “มา” · มาก่อนเวลาเริ่มนับเป็นเวลาเริ่ม) แตะอีกครั้งเมื่อกลับก่อน
+          · กด “พัก” ถ้ายังอยู่แต่ขอพักไม่ลงเกม (ยังคิดชั่วโมงตามปกติ)
         </p>
 
         {checkInList.length > 0 ? (
@@ -78,7 +84,11 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
               <div
                 key={id}
                 className={`overflow-hidden rounded-lg text-sm transition ${
-                  here ? "bg-pink-600 text-white shadow-sm" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-pink-400"
+                  here && sitting.has(id)
+                    ? "bg-amber-500 text-white shadow-sm"
+                    : here
+                      ? "bg-pink-600 text-white shadow-sm"
+                      : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-pink-400"
                 }`}
               >
                 <button
@@ -100,6 +110,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
                       <span className="block text-xs text-pink-100">เริ่มรอบ {joinedRound + 1}</span>
                     )}
                     {!here && left && <span className="block text-xs text-slate-400">กลับแล้ว</span>}
+                    {here && sitting.has(id) && <span className="block text-xs text-amber-50">พักอยู่ ยังไม่กลับ</span>}
                     {lockedWith.get(id) && (
                       <span className={`block truncate text-xs ${here ? "text-pink-100" : "text-slate-400"}`}>
                         🔒 คู่กับ {name(lockedWith.get(id)!)}
@@ -108,21 +119,30 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
                   </span>
                 </button>
                 {here && (
-                  <label className="flex items-center gap-1.5 border-t border-pink-500 bg-pink-700/30 px-3 py-1.5 text-xs">
-                    มา
-                    <select
-                      className="min-w-0 flex-1 rounded-md bg-white px-1.5 py-1 text-sm text-slate-800 tabular-nums"
-                      value={billedFrom.get(id) ?? arriveChoices[0]}
-                      onChange={(e) => setTimes(session.id, id, { arrivedAt: formatTime(Number(e.target.value)) })}
-                      aria-label={`ชั่วโมงที่มาของ ${name(id)}`}
+                  <div className="flex items-center gap-1.5 border-t border-white/20 bg-black/10 px-2 py-1.5 text-xs">
+                    <label className="flex min-w-0 flex-1 items-center gap-1">
+                      มา
+                      <select
+                        className="min-w-0 flex-1 rounded-md bg-white px-1.5 py-1 text-sm text-slate-800 tabular-nums"
+                        value={billedFrom.get(id) ?? arriveChoices[0]}
+                        onChange={(e) => setTimes(session.id, id, { arrivedAt: formatTime(Number(e.target.value)) })}
+                        aria-label={`ชั่วโมงที่มาของ ${name(id)}`}
+                      >
+                        {arriveChoices.map((m) => (
+                          <option key={m} value={m}>
+                            {hourText(m)} น.
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setSittingOut(session.id, id, !sitting.has(id))}
+                      className="shrink-0 rounded-md bg-white px-2 py-1 text-sm font-medium text-slate-700"
                     >
-                      {arriveChoices.map((m) => (
-                        <option key={m} value={m}>
-                          {hourText(m)} น.
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      {sitting.has(id) ? "ตีต่อ" : "พัก"}
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -168,18 +188,16 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
       <LockedPairs session={session} />
 
       <Card className="space-y-4">
-        <h2 className="font-semibold">คอร์ทและเวลา</h2>
+        <h2 className="font-semibold">คอร์ทที่จอง</h2>
+        <p className="text-xs text-slate-500">
+          จองคอร์ทเพิ่มหรือขยายเวลาได้ เช่น ตี 20–22 สองคอร์ท แล้วจองเพิ่มอีกคอร์ท 22–23 · แก้แล้วกด “จัดคู่ใหม่”
+          เกมที่ตีแล้วหรือกำลังตีจะไม่เปลี่ยน
+        </p>
+        <BookingsEditor
+          bookings={sessionBookings(session)}
+          onChange={(next) => setBookings(session.id, next)}
+        />
         <div className="flex flex-wrap gap-6">
-          <div className="space-y-1">
-            <div className="text-sm text-slate-600">จำนวนคอร์ท</div>
-            <Stepper
-              label="คอร์ท"
-              value={session.courts}
-              onChange={(v) => updateSettings(session.id, { courts: v })}
-              min={1}
-              max={20}
-            />
-          </div>
           <div className="space-y-1">
             <div className="text-sm text-slate-600">จำนวนรอบทั้งหมด</div>
             <Stepper
