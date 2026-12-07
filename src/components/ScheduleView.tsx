@@ -2,9 +2,10 @@
 
 import { History, pairKey } from "@/lib/history";
 import { firstOpenRound, isLocked } from "@/lib/scheduler";
-import type { Match, PlayerId, Session } from "@/lib/types";
+import type { Match, PlayerId, Round, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
-import { Button, Card, formatMinutes } from "./ui";
+import { Fragment } from "react";
+import { Button, Card } from "./ui";
 
 interface MatchNote {
   /** Times each team has partnered before this game (0 = new pair). */
@@ -50,6 +51,11 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
     );
   }
 
+  // Finished rounds drop to the bottom so what's next is always on top.
+  const isDone = (r: Round) => r.matches.length > 0 && r.matches.every((m) => m.played);
+  const ordered = [...session.rounds.filter((r) => !isDone(r)), ...session.rounds.filter(isDone)];
+  const doneCount = session.rounds.filter(isDone).length;
+
   const jump = (i: number) =>
     document.getElementById(`round-${i + 1}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -81,88 +87,87 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
         เกมที่เริ่มหรือจบแล้วจะไม่ถูกเปลี่ยน และนับเป็นประวัติตอนจัดคู่ใหม่
       </p>
 
-      {session.rounds.map((r) => {
-        const allPlayed = r.matches.length > 0 && r.matches.every((m) => m.played);
+      {ordered.map((r, i) => {
+        const allPlayed = isDone(r);
         const isCurrent = r.index === current;
-        const start = r.index * session.minutesPerGame;
+        const firstDone = allPlayed && (i === 0 || !isDone(ordered[i - 1]));
         return (
-          <section
-            key={r.index}
-            id={`round-${r.index + 1}`}
-            className={`scroll-mt-16 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ${
-              isCurrent ? "ring-2 ring-pink-500" : "ring-slate-200"
-            }`}
-          >
-            <header
-              className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
-                isCurrent
-                  ? "bg-gradient-to-r from-pink-500 to-sky-500 text-white"
-                  : allPlayed
-                    ? "bg-slate-100 text-slate-500"
-                    : "bg-sky-700 text-white"
+          <Fragment key={r.index}>
+            {firstDone && <h3 className="pt-2 text-sm font-semibold text-slate-500">ตีจบแล้ว ({doneCount} รอบ)</h3>}
+            <section
+                id={`round-${r.index + 1}`}
+              className={`scroll-mt-16 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ${
+                isCurrent ? "ring-2 ring-pink-500" : "ring-slate-200"
               }`}
             >
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-lg font-bold">รอบ {r.index + 1}</h3>
-                <span className="text-sm opacity-80">
-                  {formatMinutes(start)}–{formatMinutes(start + session.minutesPerGame)}
-                </span>
-                {isCurrent && <span className="text-xs font-medium">● กำลังจะตี</span>}
-                {allPlayed && <span className="text-xs">✓ ตีแล้ว</span>}
-              </div>
-              <button
-                type="button"
-                className={`shrink-0 rounded-lg px-2 py-1 text-xs ring-1 ${
-                  allPlayed ? "ring-slate-300 hover:bg-white" : "ring-white/40 hover:bg-white/10"
+              <header
+                className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
+                  isCurrent
+                    ? "bg-gradient-to-r from-pink-500 to-sky-500 text-white"
+                    : allPlayed
+                      ? "bg-slate-100 text-slate-500"
+                      : "bg-sky-700 text-white"
                 }`}
-                onClick={() => setPlayedThrough(session.id, allPlayed ? r.index - 1 : r.index)}
               >
-                {allPlayed ? "ยกเลิก" : "ตีถึงรอบนี้แล้ว"}
-              </button>
-            </header>
-
-            {r.matches.length === 0 ? (
-              <p className="p-4 text-sm text-slate-500">ไม่มีเกม (คนไม่พอ)</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <div
-                  className="grid gap-1.5 p-2 sm:gap-2 sm:p-3"
-                  style={{ gridTemplateColumns: `repeat(${r.matches.length}, minmax(6.75rem, 1fr))` }}
-                >
-                  {r.matches.map((m) => {
-                    const prev = session.rounds[r.index - 1];
-                    const waiting = !!prev?.matches.some((x) => x.court === m.court && x.playing && !x.played);
-                    const othersDone = r.matches.some((x) => x.id !== m.id && x.played);
-                    return (
-                      <CourtColumn
-                        key={m.id}
-                        match={m}
-                        note={notes.get(m.id)}
-                        name={name}
-                        lockedKeys={lockedKeys}
-                        waitingForRound={waiting ? r.index : null}
-                        ask={othersDone && !isLocked(m) && !waiting}
-                        onPlayed={(played) => setMatchPlayed(session.id, m.id, played)}
-                        onStart={() => setMatchPlaying(session.id, m.id)}
-                        onCancel={() => cancelMatch(session.id, m.id)}
-                      />
-                    );
-                  })}
+                <div className="flex items-baseline gap-2">
+                  <h3 className="text-lg font-bold">รอบ {r.index + 1}</h3>
+                  {isCurrent && <span className="text-xs font-medium">● กำลังจะตี</span>}
+                  {allPlayed && <span className="text-xs">✓ ตีแล้ว</span>}
                 </div>
-              </div>
-            )}
+                <button
+                  type="button"
+                  className={`shrink-0 rounded-lg px-2 py-1 text-xs ring-1 ${
+                    allPlayed ? "ring-slate-300 hover:bg-white" : "ring-white/40 hover:bg-white/10"
+                  }`}
+                  onClick={() => setPlayedThrough(session.id, allPlayed ? r.index - 1 : r.index)}
+                >
+                  {allPlayed ? "ยกเลิก" : "ตีถึงรอบนี้แล้ว"}
+                </button>
+              </header>
 
-            {r.resting.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 px-3 py-2 text-sm">
-                <span className="font-medium text-slate-500">พัก</span>
-                {r.resting.map((id) => (
-                  <span key={id} className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
-                    {name(id)}
-                  </span>
-                ))}
-              </div>
-            )}
-          </section>
+              {r.matches.length === 0 ? (
+                <p className="p-4 text-sm text-slate-500">ไม่มีเกม (คนไม่พอ)</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <div
+                    className="grid gap-1.5 p-2 sm:gap-2 sm:p-3"
+                    style={{ gridTemplateColumns: `repeat(${r.matches.length}, minmax(6.75rem, 1fr))` }}
+                  >
+                    {r.matches.map((m) => {
+                      const prev = session.rounds[r.index - 1];
+                      const waiting = !!prev?.matches.some((x) => x.court === m.court && x.playing && !x.played);
+                      const othersDone = r.matches.some((x) => x.id !== m.id && x.played);
+                      return (
+                        <CourtColumn
+                          key={m.id}
+                          match={m}
+                          note={notes.get(m.id)}
+                          name={name}
+                          lockedKeys={lockedKeys}
+                          waitingForRound={waiting ? r.index : null}
+                          ask={othersDone && !isLocked(m) && !waiting}
+                          onPlayed={(played) => setMatchPlayed(session.id, m.id, played)}
+                          onStart={() => setMatchPlaying(session.id, m.id)}
+                          onCancel={() => cancelMatch(session.id, m.id)}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {r.resting.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 px-3 py-2 text-sm">
+                  <span className="font-medium text-slate-500">พัก</span>
+                  {r.resting.map((id) => (
+                    <span key={id} className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
+                      {name(id)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          </Fragment>
         );
       })}
     </div>
