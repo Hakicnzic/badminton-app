@@ -130,7 +130,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
                       >
                         {arriveChoices.map((m) => (
                           <option key={m} value={m}>
-                            {hourText(m)} น.
+                            {hourText(m)}
                           </option>
                         ))}
                       </select>
@@ -190,7 +190,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
       <Card className="space-y-4">
         <h2 className="font-semibold">คอร์ทที่จอง</h2>
         <p className="text-xs text-slate-500">
-          จองคอร์ทเพิ่มหรือขยายเวลาได้ เช่น ตี 20–22 สองคอร์ท แล้วจองเพิ่มอีกคอร์ท 22–23 · แก้แล้วกด “จัดคู่ใหม่”
+          จองคอร์ทเพิ่มหรือขยายเวลาได้ เช่น ตี 20:00–22:00 สองคอร์ท แล้วจองเพิ่มอีกคอร์ท 22:00–23:00 · แก้แล้วกด “จัดคู่ใหม่”
           เกมที่ตีแล้วหรือกำลังตีจะไม่เปลี่ยน
         </p>
         <BookingsEditor

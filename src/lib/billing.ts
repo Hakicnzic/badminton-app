@@ -9,12 +9,10 @@ const GRACE = 10;
 
 export { formatTime, parseTime };
 
-/** Clock time as people say it: 18 for 18:00, 22.30 for 22:30 (24-hour). */
+/** Clock time for display, 24-hour: 18:00, 22:30, 9:00. */
 export function hourText(minutes: number): string {
   const day = ((minutes % 1440) + 1440) % 1440;
-  const h = Math.floor(day / 60);
-  const m = day % 60;
-  return m === 0 ? String(h) : `${h}.${String(m).padStart(2, "0")}`;
+  return `${Math.floor(day / 60)}:${String(day % 60).padStart(2, "0")}`;
 }
 
 /** Current local time as HH:mm. */

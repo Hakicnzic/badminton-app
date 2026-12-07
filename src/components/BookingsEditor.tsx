@@ -7,7 +7,7 @@ import { formatTime, parseTime } from "@/lib/time";
 import type { CourtBooking } from "@/lib/types";
 
 const selectCls =
-  "rounded-lg bg-white px-2 py-2 text-base tabular-nums ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none";
+  "w-full min-w-0 rounded-lg bg-white px-1.5 py-2 text-base tabular-nums ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none";
 
 /** Edit court bookings: each row is one court for a stretch of whole hours. */
 export function BookingsEditor({
@@ -47,7 +47,10 @@ export function BookingsEditor({
       {bookings.map((b, i) => {
         const span = rows[i];
         return (
-          <div key={b.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2">
+          <div
+            key={b.id}
+            className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_minmax(0,1fr)_2.25rem] items-center gap-1.5 rounded-lg bg-slate-50 p-1.5"
+          >
             <select
               className={selectCls}
               value={b.court}
@@ -72,7 +75,7 @@ export function BookingsEditor({
             >
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h * 60}>
-                  {h} น.
+                  {h}:00
                 </option>
               ))}
             </select>
@@ -85,14 +88,14 @@ export function BookingsEditor({
             >
               {Array.from({ length: 12 }, (_, k) => (k + 1) * 60).map((len) => (
                 <option key={len} value={len}>
-                  {hourText(span.start + len)} น. ({len / 60} ชม.)
+                  {hourText(span.start + len)}
                 </option>
               ))}
             </select>
             {bookings.length > 1 && (
               <button
                 type="button"
-                className="ml-auto h-10 w-10 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                className="h-9 w-9 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                 onClick={() => onChange(bookings.filter((_, j) => j !== i))}
                 aria-label="ลบคอร์ทนี้"
               >

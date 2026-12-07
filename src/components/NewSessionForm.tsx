@@ -62,7 +62,7 @@ export function NewSessionForm() {
         <div className="space-y-1">
           <div className="text-sm font-medium text-slate-600">คอร์ทที่จอง</div>
           <p className="text-xs text-slate-500">
-            แต่ละคอร์ทตั้งเวลาแยกได้ เช่น คอร์ท 1 18–20 คอร์ท 2 19–21 · จองเพิ่มทีหลังได้ในแท็บเช็คอิน
+            แต่ละคอร์ทตั้งเวลาแยกได้ เช่น คอร์ท 1 18:00–20:00 คอร์ท 2 19:00–21:00 · จองเพิ่มทีหลังได้ในแท็บเช็คอิน
           </p>
           <BookingsEditor
             bookings={bookings}
@@ -90,7 +90,7 @@ export function NewSessionForm() {
 
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-pink-50 p-3 text-sm text-pink-900">
           <span>
-            {hourText(start)}–{hourText(end)} น. ({durationMinutes / 60} ชม.) ÷ {minutesPerGame} นาที =
+            {hourText(start)}–{hourText(end)} ({durationMinutes / 60} ชม.) ÷ {minutesPerGame} นาที =
           </span>
           <span className="flex items-center gap-2 whitespace-nowrap">
             <Stepper label="จำนวนรอบ" value={totalRounds} onChange={setRoundsOverride} min={1} max={100} />

@@ -68,7 +68,7 @@ export function BillingPanel({ session }: { session: Session }) {
 
   const summaryText = () => {
     const lines = [
-      `${session.name} (${hourText(start)}–${hourText(end)} น.)`,
+      `${session.name} (${hourText(start)}–${hourText(end)})`,
       `ค่าคอร์ท ${baht(bill.courtTotal)} บาท · ค่าลูก ${baht(bill.shuttleTotal)} บาท · ใช้ลูก ${shuttleText(bill.shuttles)}`,
       "",
       ...bill.people.map((p) => `${name(p.playerId)} ${p.hours} ชม. → ${p.due} บาท`),
@@ -95,14 +95,14 @@ export function BillingPanel({ session }: { session: Session }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">เวลามา–กลับ</h2>
           <span className="text-sm text-slate-600">
-            {hourText(start)}–{hourText(end)} น. · คอร์ท{" "}
+            {hourText(start)}–{hourText(end)} · คอร์ท{" "}
             {sessionBookings(session)
               .map((b) => `${b.court} (${hourText(parseTime(b.start))}–${hourText(parseTime(b.end))})`)
               .join(", ")}
           </span>
         </div>
         <p className="text-xs text-slate-500">
-          เช็คอินแล้วระบบลงชั่วโมงให้เอง: มา 18.50 → 19, มา 19.10 หรือ 19.30 → 19 · กลับ 20.05 → 20, กลับ 20.30 → 21
+          เช็คอินแล้วระบบลงชั่วโมงให้เอง: มา 18:50 → 19:00, มา 19:10 หรือ 19:30 → 19:00 · กลับ 20:05 → 20:00, กลับ 20:30 → 21:00
           · แก้ได้ที่นี่
         </p>
         <ul className="divide-y divide-slate-100">
@@ -114,7 +114,7 @@ export function BillingPanel({ session }: { session: Session }) {
                 <span className="text-right text-sm whitespace-nowrap">
                   <span className="font-semibold text-pink-700">{b.hours} ชม.</span>{" "}
                   <span className="text-slate-500">
-                    ({hourText(b.from)}–{hourText(b.to)} น.)
+                    ({hourText(b.from)}–{hourText(b.to)})
                   </span>
                 </span>
                 <div className="col-span-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
@@ -360,7 +360,7 @@ function HourSelect({
     >
       {list.map((m, i) => (
         <option key={m} value={m}>
-          {lastLabel && i === list.length - 1 ? `${lastLabel} (${hourText(m)})` : `${hourText(m)} น.`}
+          {lastLabel && i === list.length - 1 ? `${lastLabel} (${hourText(m)})` : hourText(m)}
         </option>
       ))}
     </select>
