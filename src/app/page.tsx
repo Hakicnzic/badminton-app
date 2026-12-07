@@ -36,7 +36,7 @@ export default function HomePage() {
         {sessions.length === 0 ? (
           <Card className="text-center text-slate-500">
             ยังไม่มีก๊วน — กด <Link className="font-medium text-pink-700 underline" href="/session/new">สร้างก๊วนใหม่</Link>{" "}
-            ใส่ชื่อเพื่อน จำนวนคอร์ท และเวลาที่ตี แล้วระบบจะจัดคู่ให้ทั้งหมด
+            ตั้งคอร์ทที่จอง เช็คอินเพื่อนที่มา แล้วกดจัดคู่
           </Card>
         ) : (
           <ul className="space-y-2">

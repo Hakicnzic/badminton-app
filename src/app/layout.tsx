@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { StoreHydration } from "@/components/StoreHydration";
+import "@fontsource-variable/noto-sans-thai";
 import "./globals.css";
 
 export const metadata: Metadata = {
