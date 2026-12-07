@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/scheduler";
 import { randomId, randomSeed } from "@/lib/random";
-import { courtsByRound, fromBookings } from "@/lib/courts";
+import { courtsByRound, fromBookings, sessionBookings, spans } from "@/lib/courts";
 import type { CourtBooking, Expense, Match, Participant, Player, PlayerId, Session } from "@/lib/types";
 import { arrivalHourNow, computeBill, leaveHourNow, sessionTimes } from "@/lib/billing";
 
@@ -354,7 +354,32 @@ export const useAppStore = create<AppState>()(
         setBookings: (sessionId, bookings) =>
           updateSession(sessionId, (s) => {
             if (bookings.length === 0) return s;
-            return { ...s, ...fromBookings(s, bookings), needsReplan: s.rounds.length > 0 };
+            // A court renumbered (same booking, new number) keeps its games: relabel them.
+            const before = sessionBookings(s);
+            const renamed = new Map<number, number>();
+            for (const b of bookings) {
+              const old = before.find((o) => o.id === b.id);
+              if (old && old.court !== b.court && !bookings.some((x) => x.id !== b.id && x.court === old.court)) {
+                renamed.set(old.court, b.court);
+              }
+            }
+            const rounds =
+              renamed.size === 0
+                ? s.rounds
+                : s.rounds.map((r) => ({
+                    ...r,
+                    matches: r.matches
+                      .map((m) => (renamed.has(m.court) ? { ...m, court: renamed.get(m.court)! } : m))
+                      .sort((a, b) => a.court - b.court),
+                  }));
+            const timesChanged = JSON.stringify(spans(before).map((x) => [x.start, x.end])) !==
+              JSON.stringify(spans(bookings).map((x) => [x.start, x.end])) || before.length !== bookings.length;
+            return {
+              ...s,
+              rounds,
+              ...fromBookings({ ...s, rounds }, bookings),
+              needsReplan: s.needsReplan || (s.rounds.length > 0 && (timesChanged || renamed.size === 0)),
+            };
           }),
 
         setTimes: (sessionId, playerId, times) =>

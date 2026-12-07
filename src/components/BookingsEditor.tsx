@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { hourText } from "@/lib/billing";
 import { bookingWindow, courtsAt, spans } from "@/lib/courts";
 import { randomId } from "@/lib/random";
@@ -23,9 +24,8 @@ export function BookingsEditor({
 
   const add = () => {
     const last = rows[rows.length - 1];
-    const used = new Set(bookings.map((b) => b.court));
-    let court = 1;
-    while (used.has(court)) court++;
+    // Next number after the highest one booked; edit it if the venue's number differs.
+    const court = Math.min(99, Math.max(0, ...bookings.map((b) => b.court)) + 1);
     onChange([
       ...bookings,
       {
@@ -40,7 +40,6 @@ export function BookingsEditor({
   const { start, end } = bookingWindow(bookings);
   const hours: { at: number; courts: number }[] = [];
   for (let t = start; t < end; t += 60) hours.push({ at: t, courts: courtsAt(bookings, t, Math.min(end, t + 60)).length });
-  const maxCourt = Math.max(8, ...bookings.map((b) => b.court + 1));
 
   return (
     <div className="space-y-2">
@@ -51,18 +50,7 @@ export function BookingsEditor({
             key={b.id}
             className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto_minmax(0,1fr)_2.25rem] items-center gap-1.5 rounded-lg bg-slate-50 p-1.5"
           >
-            <select
-              className={selectCls}
-              value={b.court}
-              onChange={(e) => update(i, { court: Number(e.target.value) })}
-              aria-label="คอร์ทที่"
-            >
-              {Array.from({ length: maxCourt }, (_, c) => (
-                <option key={c + 1} value={c + 1}>
-                  คอร์ท {c + 1}
-                </option>
-              ))}
-            </select>
+            <CourtNumber value={b.court} onChange={(court) => update(i, { court })} />
             <select
               className={selectCls}
               value={parseTime(b.start)}
@@ -127,5 +115,40 @@ export function BookingsEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/** Court number as the venue labels it (1–99); typed freely, kept when left blank. */
+function CourtNumber({ value, onChange }: { value: number; onChange: (court: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  const [last, setLast] = useState(value);
+  if (value !== last) {
+    // Changed from outside (e.g. another row added): show the new number.
+    setLast(value);
+    setDraft(String(value));
+  }
+  return (
+    <label className="flex min-w-0 items-center rounded-lg bg-white ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-pink-500">
+      <span className="pl-2 text-sm whitespace-nowrap text-slate-500">คอร์ท</span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={99}
+        className="w-full min-w-0 bg-transparent px-1.5 py-2 text-base font-semibold tabular-nums focus:outline-none"
+        value={draft}
+        aria-label="เลขคอร์ท"
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = Math.floor(Number(e.target.value));
+          if (n >= 1 && n <= 99) {
+            setLast(n);
+            onChange(n);
+          }
+        }}
+        onBlur={() => setDraft(String(value))}
+      />
+    </label>
   );
 }
