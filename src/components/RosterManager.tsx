@@ -10,11 +10,27 @@ export function RosterManager() {
   const addPlayer = useAppStore((s) => s.addPlayer);
   const renamePlayer = useAppStore((s) => s.renamePlayer);
   const archivePlayer = useAppStore((s) => s.archivePlayer);
+  const archivePlayers = useAppStore((s) => s.archivePlayers);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirmAll, setConfirmAll] = useState(false);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
 
   const visible = players.filter((p) => !p.archived);
+
+  const togglePick = (id: string) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked(new Set());
+  };
 
   const add = () => {
     for (const name of splitNames(text)) addPlayer(name);
@@ -23,7 +39,37 @@ export function RosterManager() {
 
   return (
     <section className="space-y-3">
-      <h2 className="font-semibold text-slate-700">รายชื่อเพื่อน ({visible.length})</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-slate-700">รายชื่อเพื่อน ({visible.length})</h2>
+        {visible.length > 0 && !selecting && (
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => setSelecting(true)}>
+              เลือกเพื่อลบ
+            </Button>
+            {confirmAll ? (
+              <>
+                <Button
+                  variant="danger"
+                  className="!bg-rose-600 !text-white"
+                  onClick={() => {
+                    archivePlayers(visible.map((p) => p.id));
+                    setConfirmAll(false);
+                  }}
+                >
+                  ลบทั้ง {visible.length} ชื่อเลย
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirmAll(false)}>
+                  ยกเลิก
+                </Button>
+              </>
+            ) : (
+              <Button variant="danger" onClick={() => setConfirmAll(true)}>
+                ลบทุกชื่อ
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       <Card className="space-y-3">
         <div className="flex gap-2">
           <input
@@ -37,7 +83,56 @@ export function RosterManager() {
             เพิ่ม
           </Button>
         </div>
-        {visible.length > 0 && (
+        {selecting && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-2 text-sm">
+            <span className="text-rose-900">เลือกแล้ว {picked.size} ชื่อ</span>
+            <button
+              type="button"
+              className="text-rose-700 underline"
+              onClick={() => setPicked(new Set(visible.map((p) => p.id)))}
+            >
+              เลือกทั้งหมด
+            </button>
+            <div className="ml-auto flex gap-2">
+              <Button
+                variant="danger"
+                disabled={picked.size === 0}
+                onClick={() => {
+                  archivePlayers([...picked]);
+                  stopSelecting();
+                }}
+              >
+                ลบที่เลือก ({picked.size})
+              </Button>
+              <Button variant="ghost" onClick={stopSelecting}>
+                เสร็จ
+              </Button>
+            </div>
+          </div>
+        )}
+        {visible.length > 0 && selecting && (
+          <ul className="flex flex-wrap gap-2">
+            {visible.map((p) => {
+              const on = picked.has(p.id);
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => togglePick(p.id)}
+                    className={`rounded-full px-3 py-1.5 text-sm transition ${
+                      on ? "bg-rose-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-rose-100"
+                    }`}
+                  >
+                    {on ? "✓ " : ""}
+                    {p.name}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {visible.length > 0 && !selecting && (
           <ul className="flex flex-wrap gap-2">
             {visible.map((p) =>
               editing === p.id ? (
@@ -89,7 +184,7 @@ export function RosterManager() {
             )}
           </ul>
         )}
-        <p className="text-xs text-slate-400">แตะชื่อเพื่อแก้ไข · ประวัติการจับคู่ในก๊วนเก่ายังอยู่แม้ซ่อนชื่อ</p>
+        <p className="text-xs text-slate-400">แตะชื่อเพื่อแก้ไข · ลบแล้วประวัติการจับคู่ในก๊วนเก่ายังอยู่ เพิ่มชื่อเดิมกลับมาได้</p>
       </Card>
     </section>
   );

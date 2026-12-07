@@ -42,6 +42,8 @@ interface AppState {
   addPlayer: (name: string) => PlayerId | null;
   renamePlayer: (id: PlayerId, name: string) => void;
   archivePlayer: (id: PlayerId, archived: boolean) => void;
+  /** Remove several friends from the roster at once (kept for old sessions' history). */
+  archivePlayers: (ids: PlayerId[]) => void;
 
   createSession: (input: NewSessionInput) => string;
   deleteSession: (id: string) => void;
@@ -160,6 +162,11 @@ export const useAppStore = create<AppState>()(
 
         archivePlayer: (id, archived) =>
           set((state) => ({ players: state.players.map((p) => (p.id === id ? { ...p, archived } : p)) })),
+
+        archivePlayers: (ids) => {
+          const gone = new Set(ids);
+          set((state) => ({ players: state.players.map((p) => (gone.has(p.id) ? { ...p, archived: true } : p)) }));
+        },
 
         createSession: (input) => {
           const id = randomId();
