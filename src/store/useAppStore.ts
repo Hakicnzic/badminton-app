@@ -57,7 +57,7 @@ interface AppState {
   setMatchPlaying: (sessionId: string, matchId: string) => void;
   /** New people for one game (resting players first); nothing else changes. */
   cancelMatch: (sessionId: string, matchId: string) => void;
-  /** Draw every unplayed game of a round again; played games in it stay. */
+  /** Draw every unplayed game of a round again (played games in it stay), then re-pair the later rounds around it. */
   rerollRound: (sessionId: string, roundIndex: number) => void;
   /** Pair one more round after the last one. */
   addRound: (sessionId: string) => void;
@@ -122,7 +122,12 @@ function schedulable(session: Session): Participant[] {
   });
 }
 
-function plan(session: Session, sessions: Session[], avoid: Pick<Match, "teamA" | "teamB">[] = []): Session {
+function plan(
+  session: Session,
+  sessions: Session[],
+  avoid: Pick<Match, "teamA" | "teamB">[] = [],
+  keepThrough?: number,
+): Session {
   const checkedIn = session.participants.filter((p) => p.active && !p.sittingOut).length;
   const anyPlayed = session.rounds.some((r) => r.matches.some(isLocked));
   // Nothing to schedule until at least one game's worth of people have checked in.
@@ -134,6 +139,7 @@ function plan(session: Session, sessions: Session[], avoid: Pick<Match, "teamA" 
     existingRounds: session.rounds,
     courtsByRound: courtsByRound(session, Math.max(session.totalRounds, session.rounds.length)),
     lockedPairs: session.lockedPairs ?? [],
+    keepThrough,
     priorMatches: [...priorMatchesFor(sessions, session), ...avoid],
     seed: randomSeed(),
   });
@@ -291,7 +297,10 @@ export const useAppStore = create<AppState>()(
             if (!r) return s;
             const ids = r.matches.filter((m) => !m.played).map((m) => m.id);
             const next = rerollGames(s.rounds, roundIndex, ids, eligibleNow(s), "any", createRng(randomSeed()), s.lockedPairs ?? []);
-            return next ? { ...s, rounds: s.rounds.map((x, i) => (i === roundIndex ? next : x)) } : s;
+            if (!next) return s;
+            // Later rounds are re-paired around the new one: who has played more or less, and who met whom.
+            const updated = { ...s, rounds: s.rounds.map((x, i) => (i === roundIndex ? next : x)) };
+            return plan(updated, get().sessions, [], roundIndex);
           }),
 
         setPlayedThrough: (sessionId, roundIndex) => {

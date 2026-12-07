@@ -23,6 +23,8 @@ export interface PlanInput {
   attempts?: number;
   /** Court numbers usable in each round (from bookings). Rounds past the list use courts 1..courts. */
   courtsByRound?: number[][];
+  /** Keep rounds 0..keepThrough exactly as they are (even unplayed games) and plan only later ones. */
+  keepThrough?: number;
   /** Fixed partners: each pair always plays on the same team, and plays or rests together. */
   lockedPairs?: [PlayerId, PlayerId][];
 }
@@ -446,10 +448,13 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
     const old = existing[ri];
     const fixed = old ? old.matches.filter(isLocked) : [];
 
-    if (old && old.matches.length > 0 && fixed.length === old.matches.length) {
-      // Every game in this round is played or on court: keep it as is.
+    const keepAll = old !== undefined && input.keepThrough !== undefined && ri <= input.keepThrough;
+    if (old && (keepAll || (old.matches.length > 0 && fixed.length === old.matches.length))) {
+      // Every game in this round is played or on court (or the caller asked to keep it): keep it as is.
       rounds.push(old);
-      const playing = new Set(fixed.flatMap((m) => [...m.teamA, ...m.teamB]));
+      // Unplayed games kept on purpose still count, so later rounds avoid repeating them.
+      for (const m of old.matches) if (!isLocked(m)) h.addMatch(m);
+      const playing = new Set(old.matches.flatMap((m) => [...m.teamA, ...m.teamB]));
       updateFairness(fair, [...playing, ...old.resting], playing);
       carryOver(fixed);
       continue;

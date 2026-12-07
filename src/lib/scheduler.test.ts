@@ -382,5 +382,38 @@ describe("planSchedule", () => {
     // From the moment everyone is here, games are shared evenly.
     expect(Math.max(...games) - Math.min(...games)).toBeLessThanOrEqual(1);
   });
+
+  it("after a round is redrawn, later rounds are re-planned around who played and who rested", () => {
+    const players = ids(10);
+    const rounds = planSchedule({ totalRounds: 5, courts: 2, participants: everyone(players), seed: 101 });
+    // Pretend the reshuffle of round 2 left p9 and p10 resting again, as they did in round 1.
+    const g = (id: string, court: number, p: string[]) => ({
+      id,
+      court,
+      teamA: [p[0], p[1]] as [string, string],
+      teamB: [p[2], p[3]] as [string, string],
+      played: false,
+    });
+    rounds[0] = { index: 0, matches: [g("x1", 1, ["p1", "p2", "p3", "p4"]), g("x2", 2, ["p5", "p6", "p7", "p8"])], resting: ["p9", "p10"] };
+    rounds[1] = { index: 1, matches: [g("y1", 1, ["p1", "p5", "p2", "p6"]), g("y2", 2, ["p3", "p7", "p4", "p8"])], resting: ["p9", "p10"] };
+    const replanned = planSchedule({
+      totalRounds: 5,
+      courts: 2,
+      participants: everyone(players),
+      existingRounds: rounds,
+      keepThrough: 1,
+      seed: 102,
+    });
+    expect(replanned.slice(0, 2)).toEqual(rounds.slice(0, 2));
+    const next = replanned[2].matches.flatMap((m) => [...m.teamA, ...m.teamB]);
+    expect(next).toContain("p9");
+    expect(next).toContain("p10");
+    // And the kept round's pairs are not repeated straight away.
+    const kept = new Set(rounds[1].matches.flatMap((m) => [pairKey(...m.teamA), pairKey(...m.teamB)]));
+    for (const m of replanned[2].matches) {
+      expect(kept.has(pairKey(...m.teamA))).toBe(false);
+      expect(kept.has(pairKey(...m.teamB))).toBe(false);
+    }
+  });
 });
 
