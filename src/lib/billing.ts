@@ -16,6 +16,14 @@ export function formatTime(minutes: number): string {
   return `${String(Math.floor(day / 60)).padStart(2, "0")}:${String(day % 60).padStart(2, "0")}`;
 }
 
+/** Clock time as people say it: 18 for 18:00, 22.30 for 22:30 (24-hour). */
+export function hourText(minutes: number): string {
+  const day = ((minutes % 1440) + 1440) % 1440;
+  const h = Math.floor(day / 60);
+  const m = day % 60;
+  return m === 0 ? String(h) : `${h}.${String(m).padStart(2, "0")}`;
+}
+
 /** Current local time as HH:mm. */
 export function nowTime(d = new Date()): string {
   return formatTime(d.getHours() * 60 + d.getMinutes());
@@ -41,6 +49,43 @@ export function billedEnd(leave: number, start: number, end: number): number {
   const l = onTimeline(leave, start);
   const slot = Math.ceil((l - GRACE - start) / 60);
   return Math.max(start, Math.min(end, start + slot * 60));
+}
+
+/** A recorded time far outside the session (e.g. a check-in done the day before) is not a real arrival. */
+function arrivalInWindow(t: number, start: number, end: number): number {
+  const x = onTimeline(t, start);
+  return x < start - 60 || x >= end ? start : x;
+}
+
+function leaveInWindow(t: number, start: number, end: number): number {
+  const x = onTimeline(t, start);
+  return x <= start || x > end + 60 ? end : x;
+}
+
+/**
+ * The billed hour to store when someone checks in now, as HH:00.
+ * Outside the session window it falls back to the start.
+ */
+export function arrivalHourNow(session: Session, d = new Date()): string {
+  const { start, end } = sessionTimes(session);
+  return formatTime(billedStart(arrivalInWindow(parseTime(nowTime(d)), start, end), start, end));
+}
+
+/** The billed hour to store when someone leaves now, or undefined if it is outside the session. */
+export function leaveHourNow(session: Session, d = new Date()): string | undefined {
+  const { start, end } = sessionTimes(session);
+  const t = leaveInWindow(parseTime(nowTime(d)), start, end);
+  return t >= end ? undefined : formatTime(billedEnd(t, start, end));
+}
+
+/** Hours someone can arrive at (start .. last full hour) and leave at (after start .. end). */
+export function hourChoices(session: Session): { arrive: number[]; leave: number[] } {
+  const { start, end } = sessionTimes(session);
+  const arrive: number[] = [];
+  for (let t = start; t < end; t += 60) arrive.push(t);
+  const leave: number[] = [];
+  for (let t = start + 60; t < end; t += 60) leave.push(t);
+  return { arrive, leave };
 }
 
 export function expenseAmount(e: Expense): number {
@@ -105,8 +150,8 @@ export function computeBill(session: Session): Bill {
   const people = session.participants.map((p) => {
     const arrived = p.arrivedAt ? parseTime(p.arrivedAt) : start;
     const left = p.leftAt ? parseTime(p.leftAt) : end;
-    const from = billedStart(Number.isNaN(arrived) ? start : arrived, start, end);
-    const to = Math.max(from, billedEnd(Number.isNaN(left) ? end : left, start, end));
+    const from = billedStart(Number.isNaN(arrived) ? start : arrivalInWindow(arrived, start, end), start, end);
+    const to = Math.max(from, billedEnd(Number.isNaN(left) ? end : leaveInWindow(left, start, end), start, end));
     return { playerId: p.playerId, from, to };
   });
 

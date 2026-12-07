@@ -1,13 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { SHUTTLES_PER_TUBE, computeBill, expenseAmount, formatTime, sessionTimes } from "@/lib/billing";
+import {
+  SHUTTLES_PER_TUBE,
+  computeBill,
+  expenseAmount,
+  formatTime,
+  hourChoices,
+  hourText,
+  sessionTimes,
+} from "@/lib/billing";
 import type { Expense, PlayerId, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { Button, Card } from "./ui";
 
 const baht = (n: number) => n.toLocaleString("th-TH", { maximumFractionDigits: 2 });
-const hourLabel = (m: number) => formatTime(m).replace(/:00$/, ".00");
 
 const inputCls =
   "rounded-lg bg-white px-2 py-2 text-base ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none";
@@ -30,6 +37,7 @@ export function BillingPanel({ session }: { session: Session }) {
   const [copied, setCopied] = useState("");
 
   const { start, end } = sessionTimes(session);
+  const choices = hourChoices(session);
   const bill = computeBill(session);
   const byId = new Map(bill.people.map((p) => [p.playerId, p]));
   const expenses = session.expenses ?? [];
@@ -59,7 +67,7 @@ export function BillingPanel({ session }: { session: Session }) {
 
   const summaryText = () => {
     const lines = [
-      `${session.name} (${formatTime(start)}–${formatTime(end)})`,
+      `${session.name} (${hourText(start)}–${hourText(end)} น.)`,
       `ค่าคอร์ท ${baht(bill.courtTotal)} บาท · ค่าลูก ${baht(bill.shuttleTotal)} บาท · ใช้ลูก ${shuttleText(bill.shuttles)}`,
       "",
       ...bill.people.map((p) => `${name(p.playerId)} ${p.hours} ชม. → ${p.due} บาท`),
@@ -87,19 +95,18 @@ export function BillingPanel({ session }: { session: Session }) {
           <h2 className="font-semibold">เวลามา–กลับ</h2>
           <label className="flex items-center gap-2 text-sm text-slate-600">
             เริ่ม
-            <input
-              type="time"
-              className={inputCls}
-              value={session.startTime ?? "18:00"}
-              onChange={(e) => e.target.value && updateSettings(session.id, { startTime: e.target.value })}
+            <HourSelect
+              value={start}
+              options={Array.from({ length: 24 }, (_, h) => h * 60)}
+              onChange={(m) => updateSettings(session.id, { startTime: formatTime(m) })}
+              label="เวลาเริ่ม"
             />
-            <span>ถึง {formatTime(end)}</span>
+            <span>ถึง {hourText(end)} น.</span>
           </label>
         </div>
         <p className="text-xs text-slate-500">
-          มาก่อนชั่วโมงไม่เกิน 10 นาทีนับชั่วโมงถัดไป (18.50 → 19.00) มาไม่เกิน :49 นับชั่วโมงนั้น (19.10, 19.30 →
-          19.00) · กลับเกินชั่วโมงไม่เกิน 10 นาทีปัดลง เกินกว่านั้นคิดเต็มชั่วโมง · บันทึกเวลาอัตโนมัติตอนเช็คอิน/กลับก่อน
-          แก้ได้ที่นี่
+          เช็คอินแล้วระบบลงชั่วโมงให้เอง: มา 18.50 → 19, มา 19.10 หรือ 19.30 → 19 · กลับ 20.05 → 20, กลับ 20.30 → 21
+          · แก้ได้ที่นี่
         </p>
         <ul className="divide-y divide-slate-100">
           {session.participants.map((p) => {
@@ -110,31 +117,31 @@ export function BillingPanel({ session }: { session: Session }) {
                 <span className="text-right text-sm whitespace-nowrap">
                   <span className="font-semibold text-pink-700">{b.hours} ชม.</span>{" "}
                   <span className="text-slate-500">
-                    ({hourLabel(b.from)}–{hourLabel(b.to)})
+                    ({hourText(b.from)}–{hourText(b.to)} น.)
                   </span>
                 </span>
                 <div className="col-span-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
                   <label className="flex items-center gap-1">
                     มา
-                    <input
-                      type="time"
-                      className={inputCls}
-                      value={p.arrivedAt ?? ""}
-                      onChange={(e) => setTimes(session.id, p.playerId, { arrivedAt: e.target.value })}
-                      aria-label={`เวลามาของ ${name(p.playerId)}`}
+                    <HourSelect
+                      value={b.from}
+                      options={choices.arrive}
+                      onChange={(m) => setTimes(session.id, p.playerId, { arrivedAt: formatTime(m) })}
+                      label={`ชั่วโมงที่มาของ ${name(p.playerId)}`}
                     />
                   </label>
                   <label className="flex items-center gap-1">
                     กลับ
-                    <input
-                      type="time"
-                      className={inputCls}
-                      value={p.leftAt ?? ""}
-                      onChange={(e) => setTimes(session.id, p.playerId, { leftAt: e.target.value })}
-                      aria-label={`เวลากลับของ ${name(p.playerId)}`}
+                    <HourSelect
+                      value={p.leftAt && b.to < end ? b.to : end}
+                      options={[...choices.leave.filter((m) => m > b.from), end]}
+                      onChange={(m) =>
+                        setTimes(session.id, p.playerId, { leftAt: m >= end ? "" : formatTime(m) })
+                      }
+                      label={`ชั่วโมงที่กลับของ ${name(p.playerId)}`}
+                      lastLabel="อยู่ถึงเลิก"
                     />
                   </label>
-                  {!p.leftAt && <span className="text-xs text-slate-400">อยู่ถึงเลิก</span>}
                 </div>
               </li>
             );
@@ -325,5 +332,37 @@ function TransferRow({
       </span>
       <span className="shrink-0 font-semibold tabular-nums">{baht(Math.round(amount))} บาท</span>
     </li>
+  );
+}
+
+/** Pick a clock hour (24-hour, whole hours only). */
+function HourSelect({
+  value,
+  options,
+  onChange,
+  label,
+  lastLabel,
+}: {
+  value: number;
+  options: number[];
+  onChange: (minutes: number) => void;
+  label: string;
+  /** Text for the last option instead of its hour, e.g. "stayed to the end". */
+  lastLabel?: string;
+}) {
+  const list = options.includes(value) ? options : [...options, value].sort((a, b) => a - b);
+  return (
+    <select
+      className={`${inputCls} tabular-nums`}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      aria-label={label}
+    >
+      {list.map((m, i) => (
+        <option key={m} value={m}>
+          {lastLabel && i === list.length - 1 ? `${lastLabel} (${hourText(m)})` : `${hourText(m)} น.`}
+        </option>
+      ))}
+    </select>
   );
 }

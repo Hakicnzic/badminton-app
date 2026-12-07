@@ -5,7 +5,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/scheduler";
 import { randomId, randomSeed } from "@/lib/random";
 import type { Expense, Match, Player, PlayerId, Session } from "@/lib/types";
-import { nowTime } from "@/lib/billing";
+import { arrivalHourNow, leaveHourNow } from "@/lib/billing";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -224,10 +224,10 @@ export const useAppStore = create<AppState>()(
             const participants = existing
               ? s.participants.map((p) =>
                   p.playerId === playerId
-                    ? { ...p, active: true, joinedRound, arrivedAt: p.arrivedAt ?? nowTime(), leftAt: undefined }
+                    ? { ...p, active: true, joinedRound, arrivedAt: p.arrivedAt ?? arrivalHourNow(s), leftAt: undefined }
                     : p,
                 )
-              : [...s.participants, { playerId, active: true, joinedRound, arrivedAt: nowTime() }];
+              : [...s.participants, { playerId, active: true, joinedRound, arrivedAt: arrivalHourNow(s) }];
             return { ...s, participants, needsReplan: true };
           }),
 
@@ -235,7 +235,7 @@ export const useAppStore = create<AppState>()(
           updateSession(sessionId, (s) => ({
             ...s,
             participants: s.participants.map((p) =>
-              p.playerId === playerId ? { ...p, active: false, leftAt: nowTime() } : p,
+              p.playerId === playerId ? { ...p, active: false, leftAt: leaveHourNow(s) } : p,
             ),
             needsReplan: true,
           })),

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatTime, parseTime } from "@/lib/billing";
+import { formatTime, hourText, parseTime } from "@/lib/billing";
 import { roundsFor } from "@/lib/scheduler";
 import { useAppStore } from "@/store/useAppStore";
 import { Button, Card, Stepper, formatMinutes } from "./ui";
@@ -55,14 +55,20 @@ export function NewSessionForm() {
         <label className="block space-y-1">
           <span className="text-sm font-medium text-slate-600">เริ่มกี่โมง</span>
           <span className="flex items-center gap-2">
-            <input
-              type="time"
-              className="rounded-lg px-3 py-2 text-base ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
-              value={startTime}
-              onChange={(e) => e.target.value && setStartTime(e.target.value)}
-            />
+            <select
+              className="rounded-lg bg-white px-3 py-2 text-base tabular-nums ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
+              value={parseTime(startTime)}
+              onChange={(e) => setStartTime(formatTime(Number(e.target.value)))}
+              aria-label="เวลาเริ่ม"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h * 60}>
+                  {h} น.
+                </option>
+              ))}
+            </select>
             <span className="text-sm text-slate-500">
-              ถึง {formatTime(parseTime(startTime) + durationMinutes)} · ใช้คิดค่าคอร์ทตามชั่วโมง
+              ถึง {hourText(parseTime(startTime) + durationMinutes)} น. · ใช้คิดค่าคอร์ทตามชั่วโมง
             </span>
           </span>
         </label>

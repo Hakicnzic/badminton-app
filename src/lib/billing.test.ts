@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billedEnd, billedStart, computeBill, parseTime, settle } from "./billing";
+import { arrivalHourNow, billedEnd, billedStart, computeBill, leaveHourNow, parseTime, settle } from "./billing";
 import type { Session } from "./types";
 
 const t = parseTime;
@@ -112,3 +112,27 @@ describe("settle", () => {
     for (const id of ["e", "f"]) expect(sent(id)).toBeCloseTo(207);
   });
 });
+
+describe("times outside the session", () => {
+  it("treats a check-in far from the session (05:12 for 18-22.30) as arriving at the start", () => {
+    const bill = computeBill(
+      session({
+        durationMinutes: 270,
+        participants: [{ playerId: "a", active: true, joinedRound: 0, arrivedAt: "05:12" }],
+      }),
+    );
+    expect(bill.people[0].from).toBe(t("18:00"));
+    expect(bill.people[0].hours).toBe(4.5);
+  });
+
+  it("records check-in hours rounded, and the start when outside the window", () => {
+    const s = session({});
+    const at = (h: number, m: number) => new Date(2026, 0, 1, h, m);
+    expect(arrivalHourNow(s, at(18, 50))).toBe("19:00");
+    expect(arrivalHourNow(s, at(19, 30))).toBe("19:00");
+    expect(arrivalHourNow(s, at(5, 12))).toBe("18:00");
+    expect(leaveHourNow(s, at(20, 5))).toBe("20:00");
+    expect(leaveHourNow(s, at(5, 12))).toBeUndefined();
+  });
+});
+
