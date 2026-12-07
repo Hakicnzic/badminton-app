@@ -39,6 +39,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const cancelMatch = useAppStore((s) => s.cancelMatch);
   const swapPlayer = useAppStore((s) => s.swapPlayer);
   const addRound = useAppStore((s) => s.addRound);
+  const rerollRound = useAppStore((s) => s.rerollRound);
   const [editing, setEditing] = useState<{ round: number; playerId: PlayerId } | null>(null);
   const notes = annotate(session);
   const current = firstOpenRound(session.rounds);
@@ -134,15 +135,26 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                   {isCurrent && <span className="text-xs font-medium">● กำลังจะตี</span>}
                   {allPlayed && <span className="text-xs">✓ ตีแล้ว</span>}
                 </div>
-                <button
-                  type="button"
-                  className={`shrink-0 rounded-lg px-2 py-1 text-xs ring-1 ${
-                    allPlayed ? "ring-slate-300 hover:bg-white" : "ring-white/40 hover:bg-white/10"
-                  }`}
-                  onClick={() => setPlayedThrough(session.id, allPlayed ? r.index - 1 : r.index)}
-                >
-                  {allPlayed ? "ยกเลิก" : "ตีถึงรอบนี้แล้ว"}
-                </button>
+                <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                  {!allPlayed && r.matches.length > 0 && (
+                    <button
+                      type="button"
+                      className="rounded-lg bg-white/15 px-2 py-1 text-xs font-medium ring-1 ring-white/50 hover:bg-white/25"
+                      onClick={() => rerollRound(session.id, r.index)}
+                    >
+                      🔀 สุ่มใหม่ทั้งรอบ
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={`rounded-lg px-2 py-1 text-xs ring-1 ${
+                      allPlayed ? "ring-slate-300 hover:bg-white" : "ring-white/40 hover:bg-white/10"
+                    }`}
+                    onClick={() => setPlayedThrough(session.id, allPlayed ? r.index - 1 : r.index)}
+                  >
+                    {allPlayed ? "ยกเลิก" : "ตีถึงรอบนี้แล้ว"}
+                  </button>
+                </div>
               </header>
 
               {r.matches.length === 0 ? (
@@ -433,15 +445,13 @@ function CourtColumn({
             >
               ตีแล้ว
             </button>
-            {!(lockedKeys.has(pairKey(...match.teamA)) || lockedKeys.has(pairKey(...match.teamB))) && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="rounded-md py-1.5 text-sm font-medium whitespace-nowrap text-sky-700 ring-1 ring-sky-300 hover:bg-sky-50"
-              >
-                จับคู่ใหม่
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-md py-1.5 text-sm font-medium whitespace-nowrap text-sky-700 ring-1 ring-sky-300 hover:bg-sky-50"
+            >
+              สุ่มคู่ใหม่
+            </button>
           </div>
         )}
       </div>

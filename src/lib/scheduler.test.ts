@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { History, historyFromMatches, pairKey } from "./history";
-import { assignTeams, firstOpenRound, planSchedule, repairMatch, roundsFor } from "./scheduler";
+import { assignTeams, firstOpenRound, planSchedule, repairMatch, rerollGames, roundsFor } from "./scheduler";
 import { createRng } from "./random";
 import type { Participant, Round } from "./types";
 
@@ -283,6 +283,42 @@ describe("planSchedule", () => {
       seed: 72,
     });
     expect(repairMatch(rounds, rounds[0].matches[0].id, [["p1", "p2"]])).toBeNull();
+  });
+
+  it("สุ่มคู่ใหม่ on one court brings in resting players; other courts stay", () => {
+    const players = ids(16);
+    const rounds = planSchedule({ totalRounds: 3, courts: 3, participants: everyone(players), seed: 81 });
+    const r0 = rounds[0];
+    const target = r0.matches[0];
+    const before = [...target.teamA, ...target.teamB];
+    const next = rerollGames(rounds, 0, [target.id], new Set(players), "fresh", createRng(1))!;
+    const remade = next.matches.find((m) => m.id === target.id)!;
+    for (const p of before) expect([...remade.teamA, ...remade.teamB]).not.toContain(p);
+    expect(next.matches.slice(1)).toEqual(r0.matches.slice(1));
+    for (const p of before) expect(next.resting).toContain(p);
+    expectValidRounds([next], 3);
+  });
+
+  it("สุ่มคู่ใหม่ uses the court's own players when too few are resting", () => {
+    const players = ids(9); // 2 courts → 1 resting
+    const rounds = planSchedule({ totalRounds: 2, courts: 2, participants: everyone(players), seed: 82 });
+    const target = rounds[0].matches[0];
+    const next = rerollGames(rounds, 0, [target.id], new Set(players), "fresh", createRng(2))!;
+    const remade = next.matches.find((m) => m.id === target.id)!;
+    expect([...remade.teamA, ...remade.teamB]).toContain(rounds[0].resting[0]);
+    expectValidRounds([next], 2);
+  });
+
+  it("สุ่มใหม่ทั้งรอบ redraws unplayed games and keeps played ones", () => {
+    const players = ids(14);
+    const rounds = planSchedule({ totalRounds: 2, courts: 3, participants: everyone(players), seed: 83 });
+    const played = { ...rounds[0].matches[0], played: true };
+    rounds[0] = { ...rounds[0], matches: [played, ...rounds[0].matches.slice(1)] };
+    const ids0 = rounds[0].matches.filter((m) => !m.played).map((m) => m.id);
+    const next = rerollGames(rounds, 0, ids0, new Set(players), "any", createRng(3))!;
+    expect(next.matches[0]).toEqual(played);
+    expect(next.matches).toHaveLength(3);
+    expectValidRounds([next], 3);
   });
 });
 

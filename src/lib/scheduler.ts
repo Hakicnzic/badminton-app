@@ -92,6 +92,97 @@ export function repairMatch(rounds: Round[], matchId: string, lockedPairs: [Play
   return { ...target, teamA: [best[0], best[1]], teamB: [best[2], best[3]], played: false, playing: false };
 }
 
+/**
+ * Pair some unplayed games of one round again, leaving every other game as it is.
+ * - "fresh": bring in people resting this round first (fewest games first), and the
+ *   game's own players only if there aren't enough resting.
+ * - "any": draw from everyone in those games plus the resting, fewest games first.
+ * The players left out go to resting. Teams are split for the fewest repeats.
+ */
+export function rerollGames(
+  rounds: Round[],
+  roundIndex: number,
+  matchIds: string[],
+  eligible: Set<PlayerId>,
+  mode: "fresh" | "any",
+  rng: () => number,
+  lockedPairs: [PlayerId, PlayerId][] = [],
+): Round | null {
+  const round = rounds[roundIndex];
+  if (!round) return null;
+  const targets = round.matches.filter((m) => matchIds.includes(m.id) && !m.played);
+  if (targets.length === 0) return null;
+  const targetIds = new Set(targets.map((m) => m.id));
+  const inTargets = new Set(targets.flatMap((m) => [...m.teamA, ...m.teamB]));
+
+  // History: every other game in the schedule. Games so far: rounds up to this one.
+  const h = new History();
+  const games = new Map<PlayerId, number>();
+  for (const r of rounds) {
+    for (const m of r.matches) {
+      if (targetIds.has(m.id)) continue;
+      h.addMatch(m);
+      if (r.index <= roundIndex) for (const p of [...m.teamA, ...m.teamB]) games.set(p, (games.get(p) ?? 0) + 1);
+    }
+  }
+
+  const resting = round.resting.filter((p) => eligible.has(p));
+  const own = [...inTargets].filter((p) => eligible.has(p));
+  const tiebreak = new Map([...resting, ...own].map((p) => [p, rng()]));
+  const byGames = (list: PlayerId[]) =>
+    list.slice().sort((a, b) => (games.get(a) ?? 0) - (games.get(b) ?? 0) || tiebreak.get(a)! - tiebreak.get(b)!);
+  const order = mode === "fresh" ? [...byGames(resting), ...byGames(own)] : byGames([...resting, ...own]);
+
+  // Take players in order, keeping locked pairs together.
+  const partnerOf = new Map<PlayerId, PlayerId>();
+  for (const [a, b] of lockedPairs) {
+    partnerOf.set(a, b);
+    partnerOf.set(b, a);
+  }
+  const pool = new Set(order);
+  const slots = Math.min(targets.length, Math.floor(order.length / 4)) * 4;
+  const chosen: PlayerId[] = [];
+  const taken = new Set<PlayerId>();
+  for (const p of order) {
+    if (taken.has(p) || chosen.length >= slots) continue;
+    const q = partnerOf.get(p);
+    const unit = q && pool.has(q) && !taken.has(q) ? [p, q] : [p];
+    if (chosen.length + unit.length > slots) continue;
+    for (const x of unit) {
+      chosen.push(x);
+      taken.add(x);
+    }
+  }
+  const k = Math.floor(chosen.length / 4);
+  const groups = assignTeams(chosen.slice(0, k * 4), h, rng, 8, lockedPairs).matches;
+
+  const remade: Match[] = groups.map((g, i) => ({
+    ...targets[i],
+    teamA: [g[0], g[1]],
+    teamB: [g[2], g[3]],
+    played: false,
+    playing: false,
+  }));
+  // One game, same four people, same teams: at least change the split.
+  if (remade.length === 1 && targets.length === 1) {
+    const t = targets[0];
+    const same = (m: Match) => new Set([pairKey(...m.teamA), pairKey(...m.teamB)]);
+    const a = same(t);
+    const b = same(remade[0]);
+    if ([...a].every((x) => b.has(x))) {
+      const split = repairMatch(rounds, t.id, lockedPairs);
+      if (split) remade[0] = split;
+    }
+  }
+  const playing = new Set(remade.flatMap((m) => [...m.teamA, ...m.teamB]));
+  const dropped = new Set(targets.slice(remade.length).map((m) => m.id));
+  const matches = round.matches
+    .filter((m) => !dropped.has(m.id))
+    .map((m) => remade.find((x) => x.id === m.id) ?? m);
+  const restingNext = [...round.resting, ...inTargets].filter((p, i, all) => !playing.has(p) && all.indexOf(p) === i);
+  return { ...round, matches, resting: restingNext };
+}
+
 /** How many leading rounds are fully played. */
 export function playedRoundCount(rounds: Round[]): number {
   let n = 0;

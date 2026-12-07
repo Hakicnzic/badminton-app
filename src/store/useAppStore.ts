@@ -2,8 +2,8 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { firstOpenRound, hasCourtConflict, isLocked, planSchedule, repairMatch } from "@/lib/scheduler";
-import { randomId, randomSeed } from "@/lib/random";
+import { firstOpenRound, hasCourtConflict, isLocked, planSchedule, rerollGames } from "@/lib/scheduler";
+import { createRng, randomId, randomSeed } from "@/lib/random";
 import { courtsByRound, fromBookings, sessionBookings, spans } from "@/lib/courts";
 import type { CourtBooking, Expense, Match, Participant, Player, PlayerId, Session } from "@/lib/types";
 import { arrivalHourNow, computeBill, leaveHourNow, sessionTimes } from "@/lib/billing";
@@ -55,8 +55,10 @@ interface AppState {
    * its players, pair the not-yet-started games again around them.
    */
   setMatchPlaying: (sessionId: string, matchId: string) => void;
-  /** New pairing for one game only (same four players, different teams); nothing else changes. */
+  /** New people for one game (resting players first); nothing else changes. */
   cancelMatch: (sessionId: string, matchId: string) => void;
+  /** Draw every unplayed game of a round again; played games in it stay. */
+  rerollRound: (sessionId: string, roundIndex: number) => void;
   /** Pair one more round after the last one. */
   addRound: (sessionId: string) => void;
   /** Marks every game in rounds 0..roundIndex as played, and the rest as not played. */
@@ -102,6 +104,11 @@ function priorMatchesFor(sessions: Session[], current: Session): Pick<Match, "te
  * Who the planner may put into games: checked in, not on a break, and only from
  * the round that matches their arrival hour.
  */
+/** Who can be put into a game right now: checked in and not on a break. */
+function eligibleNow(session: Session): Set<PlayerId> {
+  return new Set(session.participants.filter((p) => p.active && !p.sittingOut).map((p) => p.playerId));
+}
+
 function schedulable(session: Session): Participant[] {
   const bill = computeBill(session);
   const from = new Map(bill.people.map((p) => [p.playerId, p.from]));
@@ -270,17 +277,21 @@ export const useAppStore = create<AppState>()(
         },
 
         cancelMatch: (sessionId, matchId) =>
-          // Re-pair just this game: same four players, a new split. Other courts and rounds stay.
+          // New people for just this court (resting players first); other courts stay.
           updateSession(sessionId, (s) => {
-            const fresh = repairMatch(s.rounds, matchId, s.lockedPairs ?? []);
-            if (!fresh) return s;
-            return {
-              ...s,
-              rounds: s.rounds.map((r) => ({
-                ...r,
-                matches: r.matches.map((m) => (m.id === matchId ? fresh : m)),
-              })),
-            };
+            const ri = s.rounds.findIndex((r) => r.matches.some((m) => m.id === matchId));
+            const next = rerollGames(s.rounds, ri, [matchId], eligibleNow(s), "fresh", createRng(randomSeed()), s.lockedPairs ?? []);
+            return next ? { ...s, rounds: s.rounds.map((r, i) => (i === ri ? next : r)) } : s;
+          }),
+
+        rerollRound: (sessionId, roundIndex) =>
+          // Every game in the round that isn't played yet, drawn again; played ones stay.
+          updateSession(sessionId, (s) => {
+            const r = s.rounds[roundIndex];
+            if (!r) return s;
+            const ids = r.matches.filter((m) => !m.played).map((m) => m.id);
+            const next = rerollGames(s.rounds, roundIndex, ids, eligibleNow(s), "any", createRng(randomSeed()), s.lockedPairs ?? []);
+            return next ? { ...s, rounds: s.rounds.map((x, i) => (i === roundIndex ? next : x)) } : s;
           }),
 
         setPlayedThrough: (sessionId, roundIndex) => {
