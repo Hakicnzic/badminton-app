@@ -1,0 +1,205 @@
+"use client";
+
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { firstOpenRound, planSchedule } from "@/lib/scheduler";
+import { randomId, randomSeed } from "@/lib/random";
+import type { Match, Player, PlayerId, Session } from "@/lib/types";
+
+export interface NewSessionInput {
+  name: string;
+  courts: number;
+  minutesPerGame: number;
+  durationMinutes: number;
+  totalRounds: number;
+  playerIds: PlayerId[];
+  useGlobalHistory: boolean;
+}
+
+export interface SettingsPatch {
+  name?: string;
+  courts?: number;
+  minutesPerGame?: number;
+  durationMinutes?: number;
+  totalRounds?: number;
+  useGlobalHistory?: boolean;
+}
+
+interface AppState {
+  players: Player[];
+  sessions: Session[];
+
+  /** Adds a friend to the roster, or returns the existing one with that name. */
+  addPlayer: (name: string) => PlayerId | null;
+  renamePlayer: (id: PlayerId, name: string) => void;
+  archivePlayer: (id: PlayerId, archived: boolean) => void;
+
+  createSession: (input: NewSessionInput) => string;
+  deleteSession: (id: string) => void;
+  updateSettings: (id: string, patch: SettingsPatch) => void;
+
+  setMatchPlayed: (sessionId: string, matchId: string, played: boolean) => void;
+  /** Marks every game in rounds 0..roundIndex as played, and the rest as not played. */
+  setPlayedThrough: (sessionId: string, roundIndex: number) => void;
+
+  /** Checks a roster player into a session (adds them if they are not in it yet). */
+  checkIn: (sessionId: string, playerId: PlayerId) => void;
+  checkOut: (sessionId: string, playerId: PlayerId) => void;
+
+  /** Remakes every game not marked played. */
+  replan: (sessionId: string) => void;
+
+  importData: (data: { players: Player[]; sessions: Session[] }) => void;
+}
+
+function priorMatchesFor(sessions: Session[], current: Session): Pick<Match, "teamA" | "teamB">[] {
+  if (!current.useGlobalHistory) return [];
+  return sessions
+    .filter((s) => s.id !== current.id)
+    .flatMap((s) => s.rounds.flatMap((r) => r.matches.filter((m) => m.played)));
+}
+
+function plan(session: Session, sessions: Session[]): Session {
+  const rounds = planSchedule({
+    totalRounds: session.totalRounds,
+    courts: session.courts,
+    participants: session.participants,
+    existingRounds: session.rounds,
+    priorMatches: priorMatchesFor(sessions, session),
+    seed: randomSeed(),
+  });
+  return { ...session, rounds, needsReplan: false };
+}
+
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => {
+      const updateSession = (id: string, fn: (s: Session) => Session) =>
+        set((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? fn(s) : s)) }));
+
+      return {
+        players: [],
+        sessions: [],
+
+        addPlayer: (rawName) => {
+          const name = rawName.trim();
+          if (!name) return null;
+          const existing = get().players.find((p) => p.name.toLowerCase() === name.toLowerCase());
+          if (existing) {
+            if (existing.archived) get().archivePlayer(existing.id, false);
+            return existing.id;
+          }
+          const id = randomId();
+          set((state) => ({ players: [...state.players, { id, name }] }));
+          return id;
+        },
+
+        renamePlayer: (id, rawName) => {
+          const name = rawName.trim();
+          if (!name) return;
+          set((state) => ({ players: state.players.map((p) => (p.id === id ? { ...p, name } : p)) }));
+        },
+
+        archivePlayer: (id, archived) =>
+          set((state) => ({ players: state.players.map((p) => (p.id === id ? { ...p, archived } : p)) })),
+
+        createSession: (input) => {
+          const id = randomId();
+          const draft: Session = {
+            id,
+            name: input.name.trim() || "ก๊วนแบด",
+            createdAt: new Date().toISOString(),
+            courts: input.courts,
+            minutesPerGame: input.minutesPerGame,
+            durationMinutes: input.durationMinutes,
+            totalRounds: input.totalRounds,
+            participants: input.playerIds.map((playerId) => ({ playerId, active: true, joinedRound: 0 })),
+            rounds: [],
+            useGlobalHistory: input.useGlobalHistory,
+          };
+          const session = plan(draft, get().sessions);
+          set((state) => ({ sessions: [session, ...state.sessions] }));
+          return id;
+        },
+
+        deleteSession: (id) => set((state) => ({ sessions: state.sessions.filter((s) => s.id !== id) })),
+
+        updateSettings: (id, patch) =>
+          updateSession(id, (s) => {
+            const next = { ...s, ...patch };
+            const changesSchedule =
+              (patch.courts !== undefined && patch.courts !== s.courts) ||
+              (patch.totalRounds !== undefined && patch.totalRounds !== s.totalRounds) ||
+              (patch.useGlobalHistory !== undefined && patch.useGlobalHistory !== s.useGlobalHistory);
+            return changesSchedule ? { ...next, needsReplan: true } : next;
+          }),
+
+        setMatchPlayed: (sessionId, matchId, played) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            rounds: s.rounds.map((r) => ({
+              ...r,
+              matches: r.matches.map((m) => (m.id === matchId ? { ...m, played } : m)),
+            })),
+          })),
+
+        setPlayedThrough: (sessionId, roundIndex) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            rounds: s.rounds.map((r) => ({
+              ...r,
+              matches: r.matches.map((m) => ({ ...m, played: r.index <= roundIndex })),
+            })),
+          })),
+
+        checkIn: (sessionId, playerId) =>
+          updateSession(sessionId, (s) => {
+            // A late arrival can play from the first game not yet played.
+            const joinedRound = s.participants.length && s.rounds.length ? firstOpenRound(s.rounds) : 0;
+            const existing = s.participants.find((p) => p.playerId === playerId);
+            const participants = existing
+              ? s.participants.map((p) => (p.playerId === playerId ? { ...p, active: true, joinedRound } : p))
+              : [...s.participants, { playerId, active: true, joinedRound }];
+            return { ...s, participants, needsReplan: true };
+          }),
+
+        checkOut: (sessionId, playerId) =>
+          updateSession(sessionId, (s) => ({
+            ...s,
+            participants: s.participants.map((p) => (p.playerId === playerId ? { ...p, active: false } : p)),
+            needsReplan: true,
+          })),
+
+        replan: (sessionId) => {
+          const sessions = get().sessions;
+          updateSession(sessionId, (s) => plan(s, sessions));
+        },
+
+        importData: (data) => {
+          if (!Array.isArray(data?.players) || !Array.isArray(data?.sessions)) {
+            throw new Error("ไฟล์ไม่ถูกต้อง");
+          }
+          set({ players: data.players, sessions: data.sessions });
+        },
+      };
+    },
+    {
+      name: "badminton-matchmaker",
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ players: state.players, sessions: state.sessions }),
+      // Rehydrated by <StoreHydration /> on the client to avoid server/client mismatches.
+      skipHydration: true,
+    },
+  ),
+);
+
+export function useSession(id: string): Session | undefined {
+  return useAppStore((s) => s.sessions.find((x) => x.id === id));
+}
+
+export function usePlayerNames(): (id: PlayerId) => string {
+  const players = useAppStore((s) => s.players);
+  const map = new Map(players.map((p) => [p.id, p.name]));
+  return (id) => map.get(id) ?? "?";
+}

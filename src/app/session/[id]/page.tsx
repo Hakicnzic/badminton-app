@@ -1,0 +1,87 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useState } from "react";
+import { PlayerPanel } from "@/components/PlayerPanel";
+import { PlayerTimeline } from "@/components/PlayerTimeline";
+import { ScheduleView } from "@/components/ScheduleView";
+import { StatsMatrix } from "@/components/StatsMatrix";
+import { Button, Card } from "@/components/ui";
+import { firstOpenRound } from "@/lib/scheduler";
+import { useAppStore, useSession } from "@/store/useAppStore";
+
+const tabs = [
+  { key: "schedule", label: "ตารางคู่" },
+  { key: "players", label: "เช็คอิน" },
+  { key: "person", label: "รายคน" },
+  { key: "stats", label: "สถิติ" },
+] as const;
+type Tab = (typeof tabs)[number]["key"];
+
+export default function SessionPage() {
+  const { id } = useParams<{ id: string }>();
+  const session = useSession(id);
+  const replan = useAppStore((s) => s.replan);
+  const [tab, setTab] = useState<Tab>("schedule");
+
+  if (!session) {
+    return (
+      <main className="mx-auto max-w-3xl p-4">
+        <Card className="text-center">
+          ไม่พบก๊วนนี้ในเครื่องนี้{" "}
+          <Link href="/" className="text-emerald-700 underline">
+            กลับหน้าแรก
+          </Link>
+        </Card>
+      </main>
+    );
+  }
+
+  const active = session.participants.filter((p) => p.active).length;
+  const done = Math.min(firstOpenRound(session.rounds), session.rounds.length);
+
+  return (
+    <main className="mx-auto max-w-3xl space-y-4 p-4 pb-16">
+      <header className="flex items-start gap-3 pt-2">
+        <Link href="/" className="pt-1 text-slate-500 hover:text-slate-800" aria-label="กลับ">
+          ←
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-bold">{session.name}</h1>
+          <p className="text-sm text-slate-500">
+            {active} คน · {session.courts} คอร์ท · {session.minutesPerGame} นาที/เกม · ตีแล้ว {done}/
+            {session.rounds.length} รอบ
+          </p>
+        </div>
+      </header>
+
+      {session.needsReplan && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          <span>ผู้เล่นหรือคอร์ทเปลี่ยน — จัดคู่ใหม่เฉพาะเกมที่ยังไม่ได้ติ๊ก “ตีแล้ว”</span>
+          <Button onClick={() => replan(session.id)}>จัดคู่ใหม่</Button>
+        </div>
+      )}
+
+      <nav className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-slate-50/95 px-4 py-2 backdrop-blur">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition ${
+              tab === t.key ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "schedule" && <ScheduleView session={session} />}
+      {tab === "players" && <PlayerPanel session={session} />}
+      {tab === "person" && <PlayerTimeline session={session} />}
+      {tab === "stats" && <StatsMatrix session={session} />}
+    </main>
+  );
+}
