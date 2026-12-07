@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { History, historyFromMatches, pairKey } from "./history";
-import { assignTeams, firstOpenRound, planSchedule, roundsFor } from "./scheduler";
+import { assignTeams, firstOpenRound, planSchedule, repairMatch, roundsFor } from "./scheduler";
 import { createRng } from "./random";
 import type { Participant, Round } from "./types";
 
@@ -260,6 +260,29 @@ describe("planSchedule", () => {
     participants[1] = { ...participants[1], active: false }; // p2 left
     const rounds = planSchedule({ totalRounds: 4, courts: 1, participants, lockedPairs: [["p1", "p2"]], seed: 61 });
     expect(allMatches(rounds).some((m) => [...m.teamA, ...m.teamB].includes("p1"))).toBe(true);
+  });
+
+  it("จับคู่ใหม่ re-pairs only that game, with the same four players", () => {
+    const rounds = planSchedule({ totalRounds: 4, courts: 2, participants: everyone(ids(10)), seed: 71 });
+    const target = rounds[0].matches[0];
+    const fresh = repairMatch(rounds, target.id)!;
+    const four = (m: { teamA: string[]; teamB: string[] }) => [...m.teamA, ...m.teamB].sort();
+    expect(four(fresh)).toEqual(four(target));
+    expect(pairKey(...fresh.teamA)).not.toBe(pairKey(...target.teamA));
+    expect(pairKey(...fresh.teamA)).not.toBe(pairKey(...target.teamB));
+    expect(fresh.id).toBe(target.id);
+    expect(fresh.court).toBe(target.court);
+  });
+
+  it("จับคู่ใหม่ keeps a locked pair together (no other split possible)", () => {
+    const rounds = planSchedule({
+      totalRounds: 2,
+      courts: 1,
+      participants: everyone(ids(4)),
+      lockedPairs: [["p1", "p2"]],
+      seed: 72,
+    });
+    expect(repairMatch(rounds, rounds[0].matches[0].id, [["p1", "p2"]])).toBeNull();
   });
 });
 

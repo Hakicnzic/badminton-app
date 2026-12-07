@@ -1,7 +1,7 @@
 "use client";
 
 import { History, pairKey } from "@/lib/history";
-import { firstOpenRound, isLocked } from "@/lib/scheduler";
+import { firstOpenRound } from "@/lib/scheduler";
 import type { Match, PlayerId, Round, Session } from "@/lib/types";
 import { sessionOver, useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { Fragment, useState } from "react";
@@ -36,7 +36,6 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const name = usePlayerNames();
   const setMatchPlayed = useAppStore((s) => s.setMatchPlayed);
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
-  const setMatchPlaying = useAppStore((s) => s.setMatchPlaying);
   const cancelMatch = useAppStore((s) => s.cancelMatch);
   const swapPlayer = useAppStore((s) => s.swapPlayer);
   const addRound = useAppStore((s) => s.addRound);
@@ -157,8 +156,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                     {r.matches.map((m) => {
                       const prev = session.rounds[r.index - 1];
                       const waiting = !!prev?.matches.some((x) => x.court === m.court && x.playing && !x.played);
-                      const othersDone = r.matches.some((x) => x.id !== m.id && x.played);
-                      return (
+                        return (
                         <CourtColumn
                           key={m.id}
                           match={m}
@@ -166,9 +164,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                           name={name}
                           lockedKeys={lockedKeys}
                           waitingForRound={waiting ? r.index : null}
-                          ask={othersDone && !isLocked(m) && !waiting}
                           onPlayed={(played) => setMatchPlayed(session.id, m.id, played)}
-                          onStart={() => setMatchPlaying(session.id, m.id)}
                           onCancel={() => cancelMatch(session.id, m.id)}
                           onPick={(id) => setEditing({ round: r.index, playerId: id })}
                         />
@@ -356,9 +352,7 @@ function CourtColumn({
   name,
   lockedKeys,
   waitingForRound,
-  ask,
   onPlayed,
-  onStart,
   onCancel,
   onPick,
 }: {
@@ -368,10 +362,7 @@ function CourtColumn({
   lockedKeys: Set<string>;
   /** Previous game on this court (shown as round number) is still being played. */
   waitingForRound: number | null;
-  /** Other courts in this round are done but this game is not started: ask what happened. */
-  ask: boolean;
   onPlayed: (played: boolean) => void;
-  onStart: () => void;
   onCancel: () => void;
   onPick: (id: PlayerId) => void;
 }) {
@@ -386,7 +377,11 @@ function CourtColumn({
         className={`rounded-md py-1 text-center text-sm font-semibold text-white ${playing ? "bg-pink-500" : "bg-sky-600"}`}
       >
         คอร์ท {match.court}
-        {playing && <span className="ml-1 text-xs font-medium">● กำลังตี</span>}
+        {playing && (
+          <span className="ml-1 text-xs" title="กำลังตี" aria-label="กำลังตี">
+            ●
+          </span>
+        )}
       </div>
       <Team
         ids={match.teamA}
@@ -420,72 +415,33 @@ function CourtColumn({
           </div>
         )}
 
-        {ask && (
-          <div className="space-y-1.5 rounded-md bg-amber-50 p-1.5 ring-1 ring-amber-200">
-            <div className="text-center text-xs text-amber-900">คอร์ทอื่นตีเสร็จแล้ว เกมนี้…</div>
-            <button
-              type="button"
-              onClick={onStart}
-              className="w-full rounded-md bg-pink-500 py-1.5 text-sm font-medium text-white hover:bg-pink-600"
-            >
-              กำลังตีอยู่
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="w-full rounded-md bg-white py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
-            >
-              ยกเลิก จัดคู่ใหม่
-            </button>
-          </div>
-        )}
-
         {match.played ? (
           <button
             type="button"
             aria-pressed
             onClick={() => onPlayed(false)}
-            className="w-full rounded-md bg-slate-200 py-1.5 text-sm font-medium text-slate-600"
+            className="w-full rounded-md bg-slate-200 py-2 text-sm font-medium text-slate-600"
           >
             ✓ ตีแล้ว
           </button>
-        ) : playing ? (
-          <>
+        ) : (
+          <div className="grid gap-1">
             <button
               type="button"
               onClick={() => onPlayed(true)}
-              className="w-full rounded-md bg-pink-500 py-1.5 text-sm font-medium text-white hover:bg-pink-600"
+              className="rounded-md bg-pink-600 py-2 text-sm font-semibold whitespace-nowrap text-white hover:bg-pink-700"
             >
               ตีแล้ว
             </button>
-            <button type="button" onClick={onCancel} className="w-full text-xs text-slate-400 underline">
-              ยกเลิกเกมนี้
-            </button>
-          </>
-        ) : ask ? (
-          <button
-            type="button"
-            onClick={() => onPlayed(true)}
-            className="w-full rounded-md py-1.5 text-sm font-medium text-pink-700 ring-1 ring-pink-300 hover:bg-pink-50"
-          >
-            ตีเสร็จแล้ว
-          </button>
-        ) : (
-          <div className="grid grid-cols-2 gap-1">
+            {!(lockedKeys.has(pairKey(...match.teamA)) || lockedKeys.has(pairKey(...match.teamB))) && (
               <button
                 type="button"
-                onClick={onStart}
-                className="rounded-md py-1.5 text-sm font-medium text-sky-700 ring-1 ring-sky-300 hover:bg-sky-50"
+                onClick={onCancel}
+                className="rounded-md py-1.5 text-sm font-medium whitespace-nowrap text-sky-700 ring-1 ring-sky-300 hover:bg-sky-50"
               >
-                เริ่มตี
+                จับคู่ใหม่
               </button>
-              <button
-                type="button"
-                onClick={() => onPlayed(true)}
-                className="rounded-md py-1.5 text-sm font-medium text-pink-700 ring-1 ring-pink-300 hover:bg-pink-50"
-              >
-                ตีแล้ว
-              </button>
+            )}
           </div>
         )}
       </div>

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/scheduler";
+import { firstOpenRound, hasCourtConflict, isLocked, planSchedule, repairMatch } from "@/lib/scheduler";
 import { randomId, randomSeed } from "@/lib/random";
 import { courtsByRound, fromBookings, sessionBookings, spans } from "@/lib/courts";
 import type { CourtBooking, Expense, Match, Participant, Player, PlayerId, Session } from "@/lib/types";
@@ -55,7 +55,7 @@ interface AppState {
    * its players, pair the not-yet-started games again around them.
    */
   setMatchPlaying: (sessionId: string, matchId: string) => void;
-  /** A game left over in a partly played round will not be played: pair that court again. */
+  /** New pairing for one game only (same four players, different teams); nothing else changes. */
   cancelMatch: (sessionId: string, matchId: string) => void;
   /** Pair one more round after the last one. */
   addRound: (sessionId: string) => void;
@@ -227,18 +227,26 @@ export const useAppStore = create<AppState>()(
 
         setMatchPlayed: (sessionId, matchId, played) => {
           const sessions = get().sessions;
-          updateSession(sessionId, (s) =>
-            extendIfAllPlayed(
-              {
-                ...s,
-                rounds: s.rounds.map((r) => ({
-                  ...r,
-                  matches: r.matches.map((m) => (m.id === matchId ? { ...m, played, playing: false } : m)),
-                })),
-              },
-              sessions,
-            ),
-          );
+          updateSession(sessionId, (s) => {
+            const rounds = s.rounds.map((r) => {
+              if (!r.matches.some((m) => m.id === matchId)) return r;
+              return {
+                ...r,
+                matches: r.matches.map((m) =>
+                  m.id === matchId
+                    ? { ...m, played, playing: false }
+                    : // A court finished first: the others in this round are taken to be still playing.
+                      played && !m.played
+                      ? { ...m, playing: true }
+                      : m,
+                ),
+              };
+            });
+            const next = { ...s, rounds };
+            // So the free court can start now, re-pair upcoming games that need someone still on court.
+            const fixed = played && hasCourtConflict(rounds) ? plan(next, sessions) : next;
+            return extendIfAllPlayed(fixed, sessions);
+          });
         },
 
         addRound: (sessionId) => {
@@ -261,22 +269,19 @@ export const useAppStore = create<AppState>()(
           });
         },
 
-        cancelMatch: (sessionId, matchId) => {
-          const sessions = get().sessions;
-          // An unplayed, not-on-court game is not kept by the planner, so replanning pairs that court afresh.
+        cancelMatch: (sessionId, matchId) =>
+          // Re-pair just this game: same four players, a new split. Other courts and rounds stay.
           updateSession(sessionId, (s) => {
-            const cancelled = s.rounds.flatMap((r) => r.matches).find((m) => m.id === matchId);
-            const next = {
+            const fresh = repairMatch(s.rounds, matchId, s.lockedPairs ?? []);
+            if (!fresh) return s;
+            return {
               ...s,
               rounds: s.rounds.map((r) => ({
                 ...r,
-                matches: r.matches.map((m) => (m.id === matchId ? { ...m, played: false, playing: false } : m)),
+                matches: r.matches.map((m) => (m.id === matchId ? fresh : m)),
               })),
             };
-            // Nudge away from making the very same game again.
-            return plan(next, sessions, cancelled ? [cancelled] : []);
-          });
-        },
+          }),
 
         setPlayedThrough: (sessionId, roundIndex) => {
           const sessions = get().sessions;

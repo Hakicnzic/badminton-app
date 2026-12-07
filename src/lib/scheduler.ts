@@ -55,6 +55,43 @@ export function hasCourtConflict(rounds: Round[]): boolean {
   return false;
 }
 
+/**
+ * A new split of the same four players for one game, keeping everything else as is.
+ * Picks the split with the fewest partner (then opponent) repeats against every
+ * other game in the schedule, and never the current one.
+ */
+export function repairMatch(rounds: Round[], matchId: string, lockedPairs: [PlayerId, PlayerId][] = []): Match | null {
+  const target = rounds.flatMap((r) => r.matches).find((m) => m.id === matchId);
+  if (!target) return null;
+  const h = new History();
+  for (const r of rounds) for (const m of r.matches) if (m.id !== matchId) h.addMatch(m);
+  const [a, b] = target.teamA;
+  const [c, d] = target.teamB;
+  const locked = new Set(lockedPairs.map(([x, y]) => pairKey(x, y)));
+  const splits: [PlayerId, PlayerId, PlayerId, PlayerId][] = [
+    [a, b, c, d],
+    [a, c, b, d],
+    [a, d, b, c],
+  ];
+  const current = pairKey(a, b);
+  let best: [PlayerId, PlayerId, PlayerId, PlayerId] | null = null;
+  let bestCost = Infinity;
+  for (const sp of splits) {
+    if (pairKey(sp[0], sp[1]) === current || pairKey(sp[2], sp[3]) === current) continue; // must change
+    // A locked pair in this game must stay one team.
+    const teams = new Set([pairKey(sp[0], sp[1]), pairKey(sp[2], sp[3])]);
+    const four = new Set([a, b, c, d]);
+    if (lockedPairs.some(([x, y]) => four.has(x) && four.has(y) && !teams.has(pairKey(x, y)))) continue;
+    const cost = matchCost(h, locked, ...sp);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = sp;
+    }
+  }
+  if (!best) return null;
+  return { ...target, teamA: [best[0], best[1]], teamB: [best[2], best[3]], played: false, playing: false };
+}
+
 /** How many leading rounds are fully played. */
 export function playedRoundCount(rounds: Round[]): number {
   let n = 0;
