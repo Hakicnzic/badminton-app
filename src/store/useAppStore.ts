@@ -60,6 +60,10 @@ function priorMatchesFor(sessions: Session[], current: Session): Pick<Match, "te
 }
 
 function plan(session: Session, sessions: Session[]): Session {
+  const checkedIn = session.participants.filter((p) => p.active).length;
+  const anyPlayed = session.rounds.some((r) => r.matches.some((m) => m.played));
+  // Nothing to schedule until at least one game's worth of people have checked in.
+  if (checkedIn < 4 && !anyPlayed) return { ...session, rounds: [], needsReplan: false };
   const rounds = planSchedule({
     totalRounds: session.totalRounds,
     courts: session.courts,

@@ -4,7 +4,7 @@ import { History } from "@/lib/history";
 import { firstOpenRound } from "@/lib/scheduler";
 import type { Match, PlayerId, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
-import { Card, formatMinutes } from "./ui";
+import { Button, Card, formatMinutes } from "./ui";
 
 interface MatchNote {
   /** Times each team has partnered before this game (0 = new pair). */
@@ -31,7 +31,7 @@ function annotate(session: Session): Map<string, MatchNote> {
   return notes;
 }
 
-export function ScheduleView({ session }: { session: Session }) {
+export function ScheduleView({ session, onCheckIn }: { session: Session; onCheckIn: () => void }) {
   const name = usePlayerNames();
   const setMatchPlayed = useAppStore((s) => s.setMatchPlayed);
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
@@ -39,82 +39,138 @@ export function ScheduleView({ session }: { session: Session }) {
   const current = firstOpenRound(session.rounds);
 
   if (session.rounds.length === 0) {
-    return <Card className="text-center text-slate-500">ยังไม่มีตาราง ต้องมีผู้เล่นอย่างน้อย 4 คน</Card>;
+    return (
+      <Card className="space-y-3 text-center text-slate-500">
+        <p>ยังไม่ได้จัดคู่ — เช็คอินก่อนว่าใครมาบ้าง</p>
+        <Button onClick={onCheckIn}>ไปเช็คอิน</Button>
+      </Card>
+    );
   }
 
+  const jump = (i: number) =>
+    document.getElementById(`round-${i + 1}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="ไปที่รอบ">
+        {session.rounds.map((r) => {
+          const played = r.matches.length > 0 && r.matches.every((m) => m.played);
+          return (
+            <button
+              key={r.index}
+              type="button"
+              onClick={() => jump(r.index)}
+              className={`h-9 min-w-9 shrink-0 rounded-full px-2 text-sm font-medium tabular-nums ${
+                r.index === current
+                  ? "bg-emerald-600 text-white"
+                  : played
+                    ? "bg-slate-200 text-slate-500"
+                    : "bg-white text-slate-700 ring-1 ring-slate-200"
+              }`}
+            >
+              {r.index + 1}
+            </button>
+          );
+        })}
+      </div>
       <p className="text-xs text-slate-500">
-        ติ๊ก “ตีแล้ว” เมื่อจบเกม — เกมที่ติ๊กแล้วจะถูกล็อกและนับเป็นประวัติเวลาจัดคู่ใหม่
+        แตะ “ตีแล้ว” เมื่อจบเกม — เกมที่ตีแล้วจะถูกล็อกและนับเป็นประวัติเวลาจัดคู่ใหม่
       </p>
+
       {session.rounds.map((r) => {
         const allPlayed = r.matches.length > 0 && r.matches.every((m) => m.played);
+        const isCurrent = r.index === current;
         const start = r.index * session.minutesPerGame;
         return (
-          <Card
+          <section
             key={r.index}
             id={`round-${r.index + 1}`}
-            className={`space-y-3 ${r.index === current ? "ring-2 ring-emerald-500" : ""} ${allPlayed ? "opacity-60" : ""}`}
+            className={`scroll-mt-16 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ${
+              isCurrent ? "ring-2 ring-emerald-500" : "ring-slate-200"
+            }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <span className="font-semibold">รอบ {r.index + 1}</span>
-                <span className="ml-2 text-sm text-slate-500">
+            <header
+              className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
+                isCurrent ? "bg-emerald-600 text-white" : allPlayed ? "bg-slate-100 text-slate-500" : "bg-slate-800 text-white"
+              }`}
+            >
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-lg font-bold">รอบ {r.index + 1}</h3>
+                <span className="text-sm opacity-80">
                   {formatMinutes(start)}–{formatMinutes(start + session.minutesPerGame)}
                 </span>
-                {r.index === current && (
-                  <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
-                    ถัดไป
-                  </span>
-                )}
+                {isCurrent && <span className="text-xs font-medium">● กำลังจะตี</span>}
+                {allPlayed && <span className="text-xs">✓ ตีแล้ว</span>}
               </div>
               <button
                 type="button"
-                className="rounded-lg px-2 py-1 text-xs text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                className={`shrink-0 rounded-lg px-2 py-1 text-xs ring-1 ${
+                  allPlayed ? "ring-slate-300 hover:bg-white" : "ring-white/40 hover:bg-white/10"
+                }`}
                 onClick={() => setPlayedThrough(session.id, allPlayed ? r.index - 1 : r.index)}
               >
-                {allPlayed ? "ยกเลิกตีแล้ว" : "ตีถึงรอบนี้แล้ว"}
+                {allPlayed ? "ยกเลิก" : "ตีถึงรอบนี้แล้ว"}
               </button>
-            </div>
+            </header>
 
-            {r.matches.length === 0 && <p className="text-sm text-slate-500">ไม่มีเกม (คนไม่พอ)</p>}
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              {r.matches.map((m) => (
-                <MatchCard
-                  key={m.id}
-                  match={m}
-                  note={notes.get(m.id)}
-                  name={name}
-                  onToggle={(played) => setMatchPlayed(session.id, m.id, played)}
-                />
-              ))}
-            </div>
+            {r.matches.length === 0 ? (
+              <p className="p-4 text-sm text-slate-500">ไม่มีเกม (คนไม่พอ)</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <div
+                  className="grid gap-1.5 p-2 sm:gap-2 sm:p-3"
+                  style={{ gridTemplateColumns: `repeat(${r.matches.length}, minmax(6.75rem, 1fr))` }}
+                >
+                  {r.matches.map((m) => (
+                    <CourtColumn
+                      key={m.id}
+                      match={m}
+                      note={notes.get(m.id)}
+                      name={name}
+                      onToggle={(played) => setMatchPlayed(session.id, m.id, played)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
 
             {r.resting.length > 0 && (
-              <p className="text-sm text-slate-500">
+              <p className="border-t border-slate-100 px-4 py-2 text-sm text-slate-500">
                 <span className="font-medium text-slate-600">พัก:</span> {r.resting.map(name).join(", ")}
               </p>
             )}
-          </Card>
+          </section>
         );
       })}
     </div>
   );
 }
 
-function Team({ ids, name, repeat, color }: { ids: PlayerId[]; name: (id: PlayerId) => string; repeat: number; color: string }) {
+function Team({
+  ids,
+  name,
+  repeat,
+  color,
+}: {
+  ids: PlayerId[];
+  name: (id: PlayerId) => string;
+  repeat: number;
+  color: string;
+}) {
   return (
     <div className={`rounded-lg px-2 py-1.5 ${color}`}>
-      <div className="font-medium leading-snug">
-        {name(ids[0])} <span className="text-slate-400">+</span> {name(ids[1])}
-      </div>
-      {repeat > 0 && <div className="text-xs text-amber-700">คู่กันครั้งที่ {repeat + 1}</div>}
+      {ids.map((id) => (
+        <div key={id} className="truncate font-medium leading-snug">
+          {name(id)}
+        </div>
+      ))}
+      {repeat > 0 && <div className="mt-0.5 text-xs text-amber-700">คู่กันครั้งที่ {repeat + 1}</div>}
     </div>
   );
 }
 
-function MatchCard({
+/** One court in a round: team A on top, team B below, and a played toggle. */
+function CourtColumn({
   match,
   note,
   name,
@@ -126,24 +182,32 @@ function MatchCard({
   onToggle: (played: boolean) => void;
 }) {
   return (
-    <div className={`rounded-lg p-2 ring-1 ${match.played ? "bg-slate-50 ring-slate-200" : "ring-slate-200"}`}>
-      <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
-        <span className="font-semibold text-slate-700">คอร์ท {match.court}</span>
-        <label className="flex cursor-pointer items-center gap-1">
-          <input type="checkbox" checked={match.played} onChange={(e) => onToggle(e.target.checked)} />
-          ตีแล้ว
-        </label>
+    <div
+      className={`flex flex-col gap-1.5 rounded-lg p-1.5 text-sm ring-1 sm:p-2 ${
+        match.played ? "bg-slate-50 opacity-70 ring-slate-200" : "ring-slate-200"
+      }`}
+    >
+      <div className="rounded-md bg-emerald-700 py-1 text-center text-sm font-semibold text-white">
+        คอร์ท {match.court}
       </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
-        <Team ids={match.teamA} name={name} repeat={note?.partnerBefore[0] ?? 0} color="bg-sky-50" />
-        <span className="text-xs font-semibold text-slate-400">VS</span>
-        <Team ids={match.teamB} name={name} repeat={note?.partnerBefore[1] ?? 0} color="bg-rose-50" />
-      </div>
+      <Team ids={match.teamA} name={name} repeat={note?.partnerBefore[0] ?? 0} color="bg-sky-50" />
+      <div className="text-center text-xs font-semibold text-slate-400">VS</div>
+      <Team ids={match.teamB} name={name} repeat={note?.partnerBefore[1] ?? 0} color="bg-rose-50" />
       {note && note.rematches.length > 0 && (
-        <div className="mt-1 text-xs text-slate-400">
-          เคยเจอกันแล้ว: {note.rematches.map(([a, b]) => `${name(a)}–${name(b)}`).join(", ")}
+        <div className="text-xs text-slate-400">
+          เคยเจอกัน: {note.rematches.map(([a, b]) => `${name(a)}–${name(b)}`).join(", ")}
         </div>
       )}
+      <button
+        type="button"
+        aria-pressed={match.played}
+        onClick={() => onToggle(!match.played)}
+        className={`mt-auto rounded-md py-1.5 text-sm font-medium ${
+          match.played ? "bg-slate-200 text-slate-600" : "text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-50"
+        }`}
+      >
+        {match.played ? "✓ ตีแล้ว" : "ตีแล้ว"}
+      </button>
     </div>
   );
 }

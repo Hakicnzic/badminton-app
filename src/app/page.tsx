@@ -47,10 +47,16 @@ export default function HomePage() {
                         </div>
                       </div>
                       <div className="shrink-0 text-right text-sm">
-                        <div className="font-semibold tabular-nums">
-                          {done}/{s.rounds.length}
-                        </div>
-                        <div className="text-slate-500">รอบที่ตีแล้ว</div>
+                        {s.rounds.length === 0 ? (
+                          <div className="font-medium text-emerald-700">รอเช็คอิน</div>
+                        ) : (
+                          <>
+                            <div className="font-semibold tabular-nums">
+                              {done}/{s.rounds.length}
+                            </div>
+                            <div className="text-slate-500">รอบที่ตีแล้ว</div>
+                          </>
+                        )}
                       </div>
                     </Link>
                     <div className="-mr-2 flex shrink-0 items-center gap-1">

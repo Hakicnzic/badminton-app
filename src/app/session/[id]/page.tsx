@@ -23,7 +23,13 @@ export default function SessionPage() {
   const { id } = useParams<{ id: string }>();
   const session = useSession(id);
   const replan = useAppStore((s) => s.replan);
-  const [tab, setTab] = useState<Tab>("schedule");
+  // A new session has no pairs yet: start on check-in.
+  const [tab, setTab] = useState<Tab>(() => (session && session.rounds.length > 0 ? "schedule" : "players"));
+  const generate = () => {
+    replan(id);
+    setTab("schedule");
+    window.scrollTo(0, 0);
+  };
 
   if (!session) {
     return (
@@ -56,11 +62,22 @@ export default function SessionPage() {
         </div>
       </header>
 
-      {session.needsReplan && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-          <span>ผู้เล่นหรือคอร์ทเปลี่ยน — จัดคู่ใหม่เฉพาะเกมที่ยังไม่ได้ติ๊ก “ตีแล้ว”</span>
-          <Button onClick={() => replan(session.id)}>จัดคู่ใหม่</Button>
+      {session.rounds.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+          <span>
+            {active < 4
+              ? `เช็คอินว่าใครมาบ้าง (ตอนนี้ ${active} คน ต้องมีอย่างน้อย 4 คน)`
+              : `เช็คอินแล้ว ${active} คน — พร้อมจัดคู่ ${session.totalRounds} รอบ`}
+          </span>
+          {active >= 4 && <Button onClick={generate}>จัดคู่เลย</Button>}
         </div>
+      ) : (
+        session.needsReplan && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            <span>ผู้เล่นหรือคอร์ทเปลี่ยน — จัดคู่ใหม่เฉพาะเกมที่ยังไม่ได้ติ๊ก “ตีแล้ว”</span>
+            <Button onClick={generate}>จัดคู่ใหม่</Button>
+          </div>
+        )
       )}
 
       <nav className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-slate-50/95 px-4 py-2 backdrop-blur">
@@ -78,8 +95,8 @@ export default function SessionPage() {
         ))}
       </nav>
 
-      {tab === "schedule" && <ScheduleView session={session} />}
-      {tab === "players" && <PlayerPanel session={session} />}
+      {tab === "schedule" && <ScheduleView session={session} onCheckIn={() => setTab("players")} />}
+      {tab === "players" && <PlayerPanel session={session} onPlanned={generate} />}
       {tab === "person" && <PlayerTimeline session={session} />}
       {tab === "stats" && <StatsMatrix session={session} />}
     </main>

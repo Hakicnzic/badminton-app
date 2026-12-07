@@ -8,7 +8,7 @@ import { useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { Button, Card, Stepper, splitNames } from "./ui";
 
 /** Check-ins, late arrivals, courts and replanning. */
-export function PlayerPanel({ session }: { session: Session }) {
+export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanned: () => void }) {
   const router = useRouter();
   const name = usePlayerNames();
   const players = useAppStore((s) => s.players);
@@ -17,15 +17,20 @@ export function PlayerPanel({ session }: { session: Session }) {
   const checkOut = useAppStore((s) => s.checkOut);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
-  const replan = useAppStore((s) => s.replan);
   const deleteSession = useAppStore((s) => s.deleteSession);
 
   const [newNames, setNewNames] = useState("");
   const [playedThrough, setPlayedThroughChoice] = useState<string>("keep");
-  const [done, setDone] = useState("");
 
+  const hasSchedule = session.rounds.length > 0;
+  // Everyone in this session first (in check-in order), then the rest of the roster.
   const inSession = new Set(session.participants.map((p) => p.playerId));
-  const others = players.filter((p) => !p.archived && !inSession.has(p.id));
+  const checkInList = [
+    ...session.participants.map((p) => ({ id: p.playerId, here: p.active, joinedRound: p.joinedRound, left: !p.active })),
+    ...players
+      .filter((p) => !p.archived && !inSession.has(p.id))
+      .map((p) => ({ id: p.id, here: false, joinedRound: 0, left: false })),
+  ];
   const active = session.participants.filter((p) => p.active);
   const open = firstOpenRound(session.rounds);
   const playedGames = session.rounds.flatMap((r) => r.matches).filter((m) => m.played).length;
@@ -41,70 +46,86 @@ export function PlayerPanel({ session }: { session: Session }) {
 
   const doReplan = () => {
     if (playedThrough !== "keep") setPlayedThrough(session.id, Number(playedThrough));
-    replan(session.id);
     setPlayedThroughChoice("keep");
-    setDone("จัดคู่ใหม่แล้ว ดูได้ที่แท็บ “ตารางคู่”");
+    onPlanned();
   };
 
   return (
     <div className="space-y-4">
       <Card className="space-y-3">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">ผู้เล่นในก๊วน</h2>
-          <span className="text-sm text-slate-500">เช็คอินอยู่ {active.length} คน</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-semibold">ใครมาแล้วบ้าง</h2>
+          <span className="text-sm text-slate-500">เช็คอินแล้ว {active.length} คน</span>
         </div>
-        <ul className="divide-y divide-slate-100">
-          {session.participants.map((p) => (
-            <li key={p.playerId} className="flex items-center justify-between gap-2 py-2">
-              <div>
-                <span className={p.active ? "font-medium" : "text-slate-400 line-through"}>{name(p.playerId)}</span>
-                {p.joinedRound > 0 && (
-                  <span className="ml-2 text-xs text-slate-500">มาเริ่มรอบ {p.joinedRound + 1}</span>
-                )}
-              </div>
-              {p.active ? (
-                <Button variant="secondary" onClick={() => checkOut(session.id, p.playerId)}>
-                  กลับก่อน
-                </Button>
-              ) : (
-                <Button onClick={() => checkIn(session.id, p.playerId)}>เช็คอินอีกครั้ง</Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
+        <p className="text-xs text-slate-500">แตะชื่อเพื่อเช็คอิน แตะอีกครั้งเมื่อกลับก่อน</p>
 
-      <Card className="space-y-3">
-        <h2 className="font-semibold">คนมาเพิ่ม / มาสาย</h2>
+        {checkInList.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {checkInList.map(({ id, here, joinedRound, left }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={here}
+                onClick={() => (here ? checkOut(session.id, id) : checkIn(session.id, id))}
+                className={`flex min-h-12 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
+                  here
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-emerald-400"
+                }`}
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${
+                    here ? "bg-white text-emerald-700" : "ring-1 ring-slate-300"
+                  }`}
+                >
+                  {here ? "✓" : ""}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{name(id)}</span>
+                  {here && hasSchedule && joinedRound > 0 && (
+                    <span className="block text-xs text-emerald-100">เริ่มรอบ {joinedRound + 1}</span>
+                  )}
+                  {!here && left && <span className="block text-xs text-slate-400">กลับแล้ว</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">ยังไม่มีรายชื่อ พิมพ์ชื่อด้านล่างได้เลย</p>
+        )}
+
         <div className="flex gap-2">
           <input
             className="min-w-0 flex-1 rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            placeholder="พิมพ์ชื่อ (คั่นหลายชื่อด้วย ,)"
+            placeholder="ชื่อใหม่ (คั่นหลายชื่อด้วย ,)"
             value={newNames}
             onChange={(e) => setNewNames(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addLate()}
           />
           <Button onClick={addLate} disabled={!newNames.trim()}>
-            เช็คอิน
+            เพิ่ม+เช็คอิน
           </Button>
         </div>
-        {others.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {others.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => checkIn(session.id, p.id)}
-                className="rounded-full bg-slate-100 px-3 py-1.5 text-sm text-slate-700 hover:bg-emerald-100"
-              >
-                + {p.name}
-              </button>
-            ))}
-          </div>
+
+        {hasSchedule ? (
+          <p className="text-xs text-slate-500">
+            คนที่มาเพิ่มจะเริ่มลงได้ตั้งแต่รอบ {Math.min(open, session.rounds.length) + 1} (รอบแรกที่ยังไม่ติ๊กตีแล้ว)
+          </p>
+        ) : (
+          <>
+            <Button className="w-full py-3 text-base" onClick={onPlanned} disabled={active.length < 4}>
+              {active.length < 4
+                ? `เช็คอินอย่างน้อย 4 คน (ตอนนี้ ${active.length})`
+                : `จัดคู่ ${active.length} คน · ${session.courts} คอร์ท · ${session.totalRounds} รอบ`}
+            </Button>
+            {active.length >= 4 && (
+              <p className="text-center text-xs text-slate-500">
+                ใช้ได้ {Math.min(session.courts, Math.floor(active.length / 4))} คอร์ท · พักรอบละ{" "}
+                {active.length - Math.min(session.courts, Math.floor(active.length / 4)) * 4} คน
+              </p>
+            )}
+          </>
         )}
-        <p className="text-xs text-slate-500">
-          คนที่มาใหม่จะเริ่มลงได้ตั้งแต่รอบ {Math.min(open, session.rounds.length) + 1} (รอบแรกที่ยังไม่ติ๊กตีแล้ว)
-        </p>
       </Card>
 
       <Card className="space-y-4">
@@ -138,6 +159,7 @@ export function PlayerPanel({ session }: { session: Session }) {
         </div>
       </Card>
 
+      {hasSchedule && (
       <Card className="space-y-3 ring-emerald-300">
         <h2 className="font-semibold">จัดคู่ใหม่</h2>
         <p className="text-sm text-slate-600">
@@ -164,8 +186,8 @@ export function PlayerPanel({ session }: { session: Session }) {
           จัดคู่เกมที่เหลือใหม่
         </Button>
         {active.length < 4 && <p className="text-sm text-rose-600">ต้องเช็คอินอย่างน้อย 4 คน</p>}
-        {done && <p className="text-sm text-emerald-700">{done}</p>}
       </Card>
+      )}
 
       <Card className="space-y-3">
         <h2 className="font-semibold">ตั้งค่าก๊วน</h2>
