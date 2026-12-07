@@ -58,7 +58,7 @@ export function DataBackup() {
             }}
           />
         </div>
-        {message && <p className="text-sm text-emerald-700">{message}</p>}
+        {message && <p className="text-sm text-pink-700">{message}</p>}
       </Card>
     </section>
   );

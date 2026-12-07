@@ -62,7 +62,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
               onClick={() => jump(r.index)}
               className={`h-9 min-w-9 shrink-0 rounded-full px-2 text-sm font-medium tabular-nums ${
                 r.index === current
-                  ? "bg-emerald-600 text-white"
+                  ? "bg-pink-600 text-white"
                   : played
                     ? "bg-slate-200 text-slate-500"
                     : "bg-white text-slate-700 ring-1 ring-slate-200"
@@ -86,12 +86,16 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
             key={r.index}
             id={`round-${r.index + 1}`}
             className={`scroll-mt-16 overflow-hidden rounded-xl bg-white shadow-sm ring-1 ${
-              isCurrent ? "ring-2 ring-emerald-500" : "ring-slate-200"
+              isCurrent ? "ring-2 ring-pink-500" : "ring-slate-200"
             }`}
           >
             <header
               className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
-                isCurrent ? "bg-emerald-600 text-white" : allPlayed ? "bg-slate-100 text-slate-500" : "bg-slate-800 text-white"
+                isCurrent
+                  ? "bg-gradient-to-r from-pink-500 to-sky-500 text-white"
+                  : allPlayed
+                    ? "bg-slate-100 text-slate-500"
+                    : "bg-sky-700 text-white"
               }`}
             >
               <div className="flex items-baseline gap-2">
@@ -135,9 +139,14 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
             )}
 
             {r.resting.length > 0 && (
-              <p className="border-t border-slate-100 px-4 py-2 text-sm text-slate-500">
-                <span className="font-medium text-slate-600">พัก:</span> {r.resting.map(name).join(", ")}
-              </p>
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 px-3 py-2 text-sm">
+                <span className="font-medium text-slate-500">พัก</span>
+                {r.resting.map((id) => (
+                  <span key={id} className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
+                    {name(id)}
+                  </span>
+                ))}
+              </div>
             )}
           </section>
         );
@@ -150,21 +159,26 @@ function Team({
   ids,
   name,
   repeat,
-  color,
+  side,
 }: {
   ids: PlayerId[];
   name: (id: PlayerId) => string;
   repeat: number;
-  color: string;
+  side: "a" | "b";
 }) {
+  const box = side === "a" ? "bg-sky-100 ring-sky-200" : "bg-pink-100 ring-pink-200";
+  const chip = side === "a" ? "text-sky-900 ring-sky-200" : "text-pink-900 ring-pink-200";
   return (
-    <div className={`rounded-lg px-2 py-1.5 ${color}`}>
+    <div className={`space-y-1 rounded-lg p-1 ring-1 ${box}`}>
       {ids.map((id) => (
-        <div key={id} className="truncate font-medium leading-snug">
+        <div
+          key={id}
+          className={`truncate rounded-md bg-white px-2 py-1.5 text-center text-base leading-tight font-semibold ring-1 ${chip}`}
+        >
           {name(id)}
         </div>
       ))}
-      {repeat > 0 && <div className="mt-0.5 text-xs text-amber-700">คู่กันครั้งที่ {repeat + 1}</div>}
+      {repeat > 0 && <div className="text-center text-xs text-amber-700">คู่กันครั้งที่ {repeat + 1}</div>}
     </div>
   );
 }
@@ -187,12 +201,14 @@ function CourtColumn({
         match.played ? "bg-slate-50 opacity-70 ring-slate-200" : "ring-slate-200"
       }`}
     >
-      <div className="rounded-md bg-emerald-700 py-1 text-center text-sm font-semibold text-white">
+      <div className="rounded-md bg-sky-600 py-1 text-center text-sm font-semibold text-white">
         คอร์ท {match.court}
       </div>
-      <Team ids={match.teamA} name={name} repeat={note?.partnerBefore[0] ?? 0} color="bg-sky-50" />
-      <div className="text-center text-xs font-semibold text-slate-400">VS</div>
-      <Team ids={match.teamB} name={name} repeat={note?.partnerBefore[1] ?? 0} color="bg-rose-50" />
+      <Team ids={match.teamA} name={name} repeat={note?.partnerBefore[0] ?? 0} side="a" />
+      <div className="-my-1 flex justify-center">
+        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">VS</span>
+      </div>
+      <Team ids={match.teamB} name={name} repeat={note?.partnerBefore[1] ?? 0} side="b" />
       {note && note.rematches.length > 0 && (
         <div className="text-xs text-slate-400">
           เคยเจอกัน: {note.rematches.map(([a, b]) => `${name(a)}–${name(b)}`).join(", ")}
@@ -203,7 +219,7 @@ function CourtColumn({
         aria-pressed={match.played}
         onClick={() => onToggle(!match.played)}
         className={`mt-auto rounded-md py-1.5 text-sm font-medium ${
-          match.played ? "bg-slate-200 text-slate-600" : "text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-50"
+          match.played ? "bg-slate-200 text-slate-600" : "text-pink-700 ring-1 ring-pink-300 hover:bg-pink-50"
         }`}
       >
         {match.played ? "✓ ตีแล้ว" : "ตีแล้ว"}

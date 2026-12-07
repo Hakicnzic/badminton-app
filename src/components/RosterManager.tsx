@@ -27,7 +27,7 @@ export function RosterManager() {
       <Card className="space-y-3">
         <div className="flex gap-2">
           <input
-            className="min-w-0 flex-1 rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
             placeholder="ชื่อเพื่อน (ใส่หลายชื่อคั่นด้วย , ได้)"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -44,7 +44,7 @@ export function RosterManager() {
                 <li key={p.id} className="flex gap-1">
                   <input
                     autoFocus
-                    className="w-32 rounded-lg px-2 py-1 text-sm ring-1 ring-emerald-500 focus:outline-none"
+                    className="w-32 rounded-lg px-2 py-1 text-sm ring-1 ring-pink-500 focus:outline-none"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
                     onKeyDown={(e) => {

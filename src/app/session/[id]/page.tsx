@@ -36,7 +36,7 @@ export default function SessionPage() {
       <main className="mx-auto max-w-3xl p-4">
         <Card className="text-center">
           ไม่พบก๊วนนี้ในเครื่องนี้{" "}
-          <Link href="/" className="text-emerald-700 underline">
+          <Link href="/" className="text-pink-700 underline">
             กลับหน้าแรก
           </Link>
         </Card>
@@ -63,7 +63,7 @@ export default function SessionPage() {
       </header>
 
       {session.rounds.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-pink-50 p-3 text-sm text-pink-900 ring-1 ring-pink-200">
           <span>
             {active < 4
               ? `เช็คอินว่าใครมาบ้าง (ตอนนี้ ${active} คน ต้องมีอย่างน้อย 4 คน)`
@@ -80,7 +80,7 @@ export default function SessionPage() {
         )
       )}
 
-      <nav className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-slate-50/95 px-4 py-2 backdrop-blur">
+      <nav className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-white/80 px-4 py-2 backdrop-blur">
         {tabs.map((t) => (
           <button
             key={t.key}

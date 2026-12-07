@@ -3,7 +3,7 @@ import Link from "next/link";
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-emerald-300",
+  primary: "bg-pink-600 text-white hover:bg-pink-700 disabled:bg-pink-300",
   secondary: "bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100 disabled:text-slate-400",
   danger: "bg-white text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50",
   ghost: "text-slate-600 hover:bg-slate-100",

@@ -10,13 +10,13 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#059669",
+  themeColor: "#ec4899",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="th">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+      <body className="min-h-screen bg-gradient-to-b from-pink-50 via-white to-sky-50 bg-fixed text-slate-900 antialiased">
         <StoreHydration>{children}</StoreHydration>
       </body>
     </html>

@@ -43,7 +43,7 @@ export function NewSessionForm() {
         <label className="block space-y-1">
           <span className="text-sm font-medium text-slate-600">ชื่อก๊วน</span>
           <input
-            className="w-full rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            className="w-full rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -84,7 +84,7 @@ export function NewSessionForm() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-pink-50 p-3 text-sm text-pink-900">
           <span>
             {formatMinutes(durationMinutes)} ชม. ÷ {minutesPerGame} นาที =
           </span>

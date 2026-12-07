@@ -69,13 +69,13 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
                 onClick={() => (here ? checkOut(session.id, id) : checkIn(session.id, id))}
                 className={`flex min-h-12 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
                   here
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-emerald-400"
+                    ? "bg-pink-600 text-white shadow-sm"
+                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-pink-400"
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${
-                    here ? "bg-white text-emerald-700" : "ring-1 ring-slate-300"
+                    here ? "bg-white text-pink-700" : "ring-1 ring-slate-300"
                   }`}
                 >
                   {here ? "✓" : ""}
@@ -83,7 +83,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{name(id)}</span>
                   {here && hasSchedule && joinedRound > 0 && (
-                    <span className="block text-xs text-emerald-100">เริ่มรอบ {joinedRound + 1}</span>
+                    <span className="block text-xs text-pink-100">เริ่มรอบ {joinedRound + 1}</span>
                   )}
                   {!here && left && <span className="block text-xs text-slate-400">กลับแล้ว</span>}
                 </span>
@@ -96,7 +96,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
 
         <div className="flex gap-2">
           <input
-            className="min-w-0 flex-1 rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
             placeholder="ชื่อใหม่ (คั่นหลายชื่อด้วย ,)"
             value={newNames}
             onChange={(e) => setNewNames(e.target.value)}
@@ -160,7 +160,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
       </Card>
 
       {hasSchedule && (
-      <Card className="space-y-3 ring-emerald-300">
+      <Card className="space-y-3 ring-pink-300">
         <h2 className="font-semibold">จัดคู่ใหม่</h2>
         <p className="text-sm text-slate-600">
           เกมที่ติ๊ก “ตีแล้ว” ({playedGames} เกม) จะไม่เปลี่ยน และนับเป็นประวัติว่าใครคู่/เจอกับใครไปแล้ว
@@ -194,7 +194,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
         <label className="block space-y-1 text-sm">
           <span className="text-slate-600">ชื่อก๊วน</span>
           <input
-            className="w-full rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            className="w-full rounded-lg px-3 py-2 ring-1 ring-slate-300 focus:ring-2 focus:ring-pink-500 focus:outline-none"
             defaultValue={session.name}
             onBlur={(e) => e.target.value.trim() && updateSettings(session.id, { name: e.target.value.trim() })}
           />

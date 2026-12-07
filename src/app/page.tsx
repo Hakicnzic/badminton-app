@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { RosterManager } from "@/components/RosterManager";
+import { SchoolLogo } from "@/components/SchoolLogo";
 import { DataBackup } from "@/components/DataBackup";
 import { Card, LinkButton } from "@/components/ui";
 import { firstOpenRound } from "@/lib/scheduler";
@@ -16,18 +17,25 @@ export default function HomePage() {
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-4 pb-16">
       <header className="flex items-center justify-between gap-3 pt-2">
-        <div>
-          <h1 className="text-2xl font-bold">🏸 จับคู่แบด</h1>
-          <p className="text-sm text-slate-500">จัดคู่ให้ได้เล่นกับทุกคน ไม่ซ้ำหน้า</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <SchoolLogo size={52} />
+          <div className="min-w-0">
+            <h1 className="bg-gradient-to-r from-pink-600 to-sky-600 bg-clip-text text-2xl font-bold text-transparent">
+              จับคู่แบด
+            </h1>
+            <p className="text-sm text-slate-500">จัดคู่ให้ได้เล่นกับทุกคน ไม่ซ้ำหน้า</p>
+          </div>
         </div>
-        <LinkButton href="/session/new">+ สร้างก๊วนใหม่</LinkButton>
+        <LinkButton href="/session/new" className="shrink-0 whitespace-nowrap">
+          + สร้างก๊วนใหม่
+        </LinkButton>
       </header>
 
       <section className="space-y-3">
         <h2 className="font-semibold text-slate-700">ก๊วนของฉัน</h2>
         {sessions.length === 0 ? (
           <Card className="text-center text-slate-500">
-            ยังไม่มีก๊วน — กด <Link className="font-medium text-emerald-700 underline" href="/session/new">สร้างก๊วนใหม่</Link>{" "}
+            ยังไม่มีก๊วน — กด <Link className="font-medium text-pink-700 underline" href="/session/new">สร้างก๊วนใหม่</Link>{" "}
             ใส่ชื่อเพื่อน จำนวนคอร์ท และเวลาที่ตี แล้วระบบจะจัดคู่ให้ทั้งหมด
           </Card>
         ) : (
@@ -37,7 +45,7 @@ export default function HomePage() {
               const active = s.participants.filter((p) => p.active).length;
               return (
                 <li key={s.id}>
-                  <Card className="flex items-center gap-3 transition hover:ring-emerald-400">
+                  <Card className="flex items-center gap-3 transition hover:ring-pink-400">
                     <Link href={`/session/${s.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="truncate font-semibold">{s.name}</div>
@@ -48,7 +56,7 @@ export default function HomePage() {
                       </div>
                       <div className="shrink-0 text-right text-sm">
                         {s.rounds.length === 0 ? (
-                          <div className="font-medium text-emerald-700">รอเช็คอิน</div>
+                          <div className="font-medium text-pink-700">รอเช็คอิน</div>
                         ) : (
                           <>
                             <div className="font-semibold tabular-nums">

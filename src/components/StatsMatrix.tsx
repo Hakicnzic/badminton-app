@@ -8,7 +8,7 @@ import { Card } from "./ui";
 
 function cellColor(c: number): string {
   if (c === 0) return "text-slate-300";
-  if (c === 1) return "bg-emerald-100 text-emerald-900";
+  if (c === 1) return "bg-sky-100 text-sky-900";
   if (c === 2) return "bg-amber-200 text-amber-900";
   return "bg-rose-300 text-rose-950";
 }
@@ -91,7 +91,7 @@ export function StatsMatrix({ session }: { session: Session }) {
       <Matrix title="จำนวนครั้งที่ได้คู่กัน" ids={ids} count={(a, b) => history.partnerCount(a, b)} name={name} />
       <Matrix title="จำนวนครั้งที่เจอกันเป็นคู่แข่ง" ids={ids} count={(a, b) => history.opponentCount(a, b)} name={name} />
       <p className="text-xs text-slate-500">
-        <span className="rounded bg-emerald-100 px-1">1</span> ครั้งเดียว ·{" "}
+        <span className="rounded bg-sky-100 px-1">1</span> ครั้งเดียว ·{" "}
         <span className="rounded bg-amber-200 px-1">2</span> ซ้ำ ·{" "}
         <span className="rounded bg-rose-300 px-1">3+</span> ซ้ำหลายครั้ง
       </p>
