@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { RosterManager } from "@/components/RosterManager";
 import { DataBackup } from "@/components/DataBackup";
 import { Card, LinkButton } from "@/components/ui";
@@ -9,6 +10,8 @@ import { useAppStore } from "@/store/useAppStore";
 
 export default function HomePage() {
   const sessions = useAppStore((s) => s.sessions);
+  const deleteSession = useAppStore((s) => s.deleteSession);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-4 pb-16">
@@ -34,8 +37,8 @@ export default function HomePage() {
               const active = s.participants.filter((p) => p.active).length;
               return (
                 <li key={s.id}>
-                  <Link href={`/session/${s.id}`} className="block">
-                    <Card className="flex items-center justify-between gap-3 transition hover:ring-emerald-400">
+                  <Card className="flex items-center gap-3 transition hover:ring-emerald-400">
+                    <Link href={`/session/${s.id}`} className="flex min-w-0 flex-1 items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="truncate font-semibold">{s.name}</div>
                         <div className="text-sm text-slate-500">
@@ -49,8 +52,43 @@ export default function HomePage() {
                         </div>
                         <div className="text-slate-500">รอบที่ตีแล้ว</div>
                       </div>
-                    </Card>
-                  </Link>
+                    </Link>
+                    <div className="-mr-2 flex shrink-0 items-center gap-1">
+                      {confirmId === s.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
+                            onClick={() => {
+                              deleteSession(s.id);
+                              setConfirmId(null);
+                            }}
+                          >
+                            ลบเลย
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded-lg px-2 py-2 text-sm text-slate-600 hover:bg-slate-100"
+                            onClick={() => setConfirmId(null)}
+                          >
+                            ยกเลิก
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          aria-label={`ลบ ${s.name}`}
+                          title="ลบก๊วน"
+                          onClick={() => setConfirmId(s.id)}
+                        >
+                          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  </Card>
                 </li>
               );
             })}
