@@ -131,6 +131,9 @@ describe("times outside the session", () => {
     expect(arrivalHourNow(s, at(18, 50))).toBe("19:00");
     expect(arrivalHourNow(s, at(19, 30))).toBe("19:00");
     expect(arrivalHourNow(s, at(5, 12))).toBe("18:00");
+    // Early birds count from the start.
+    expect(arrivalHourNow(s, at(17, 0))).toBe("18:00");
+    expect(arrivalHourNow(s, at(16, 30))).toBe("18:00");
     expect(leaveHourNow(s, at(20, 5))).toBe("20:00");
     expect(leaveHourNow(s, at(5, 12))).toBeUndefined();
   });

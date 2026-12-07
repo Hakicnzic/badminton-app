@@ -5,6 +5,7 @@ import { useState } from "react";
 import { firstOpenRound, roundsFor } from "@/lib/scheduler";
 import type { Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
+import { computeBill, formatTime, hourChoices, hourText } from "@/lib/billing";
 import { LockedPairs } from "./LockedPairs";
 import { Button, Card, Stepper, splitNames } from "./ui";
 
@@ -16,6 +17,7 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
   const addPlayer = useAppStore((s) => s.addPlayer);
   const checkIn = useAppStore((s) => s.checkIn);
   const checkOut = useAppStore((s) => s.checkOut);
+  const setTimes = useAppStore((s) => s.setTimes);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
   const deleteSession = useAppStore((s) => s.deleteSession);
@@ -24,6 +26,9 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
   const [playedThrough, setPlayedThroughChoice] = useState<string>("keep");
 
   const hasSchedule = session.rounds.length > 0;
+  // Arrival hour as billed (arriving before the start counts as the start).
+  const billedFrom = new Map(computeBill(session).people.map((p) => [p.playerId, p.from]));
+  const arriveChoices = hourChoices(session).arrive;
   const lockedWith = new Map<string, string>();
   for (const [a, b] of session.lockedPairs ?? []) {
     lockedWith.set(a, b);
@@ -63,42 +68,63 @@ export function PlayerPanel({ session, onPlanned }: { session: Session; onPlanne
           <h2 className="font-semibold">ใครมาแล้วบ้าง</h2>
           <span className="text-sm text-slate-500">เช็คอินแล้ว {active.length} คน</span>
         </div>
-        <p className="text-xs text-slate-500">แตะชื่อเพื่อเช็คอิน แตะอีกครั้งเมื่อกลับก่อน</p>
+        <p className="text-xs text-slate-500">
+          แตะชื่อเพื่อเช็คอิน (ลงชั่วโมงที่มาให้เอง แก้ได้ในช่อง “มา” · มาก่อนเวลาเริ่มนับเป็นเวลาเริ่ม) แตะอีกครั้งเมื่อกลับก่อน
+        </p>
 
         {checkInList.length > 0 ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
             {checkInList.map(({ id, here, joinedRound, left }) => (
-              <button
+              <div
                 key={id}
-                type="button"
-                aria-pressed={here}
-                onClick={() => (here ? checkOut(session.id, id) : checkIn(session.id, id))}
-                className={`flex min-h-12 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
-                  here
-                    ? "bg-pink-600 text-white shadow-sm"
-                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-pink-400"
+                className={`overflow-hidden rounded-lg text-sm transition ${
+                  here ? "bg-pink-600 text-white shadow-sm" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-pink-400"
                 }`}
               >
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${
-                    here ? "bg-white text-pink-700" : "ring-1 ring-slate-300"
-                  }`}
+                <button
+                  type="button"
+                  aria-pressed={here}
+                  onClick={() => (here ? checkOut(session.id, id) : checkIn(session.id, id))}
+                  className="flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left"
                 >
-                  {here ? "✓" : ""}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium">{name(id)}</span>
-                  {here && hasSchedule && joinedRound > 0 && (
-                    <span className="block text-xs text-pink-100">เริ่มรอบ {joinedRound + 1}</span>
-                  )}
-                  {!here && left && <span className="block text-xs text-slate-400">กลับแล้ว</span>}
-                  {lockedWith.get(id) && (
-                    <span className={`block truncate text-xs ${here ? "text-pink-100" : "text-slate-400"}`}>
-                      🔒 คู่กับ {name(lockedWith.get(id)!)}
-                    </span>
-                  )}
-                </span>
-              </button>
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${
+                      here ? "bg-white text-pink-700" : "ring-1 ring-slate-300"
+                    }`}
+                  >
+                    {here ? "✓" : ""}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{name(id)}</span>
+                    {here && hasSchedule && joinedRound > 0 && (
+                      <span className="block text-xs text-pink-100">เริ่มรอบ {joinedRound + 1}</span>
+                    )}
+                    {!here && left && <span className="block text-xs text-slate-400">กลับแล้ว</span>}
+                    {lockedWith.get(id) && (
+                      <span className={`block truncate text-xs ${here ? "text-pink-100" : "text-slate-400"}`}>
+                        🔒 คู่กับ {name(lockedWith.get(id)!)}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {here && (
+                  <label className="flex items-center gap-1.5 border-t border-pink-500 bg-pink-700/30 px-3 py-1.5 text-xs">
+                    มา
+                    <select
+                      className="min-w-0 flex-1 rounded-md bg-white px-1.5 py-1 text-sm text-slate-800 tabular-nums"
+                      value={billedFrom.get(id) ?? arriveChoices[0]}
+                      onChange={(e) => setTimes(session.id, id, { arrivedAt: formatTime(Number(e.target.value)) })}
+                      aria-label={`ชั่วโมงที่มาของ ${name(id)}`}
+                    >
+                      {arriveChoices.map((m) => (
+                        <option key={m} value={m}>
+                          {hourText(m)} น.
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
             ))}
           </div>
         ) : (
