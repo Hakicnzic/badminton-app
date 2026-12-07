@@ -78,6 +78,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
 
   return (
     <div className="space-y-4">
+      {addBar}
       <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="ไปที่รอบ">
         {session.rounds.map((r) => {
           const played = r.matches.length > 0 && r.matches.every((m) => m.played);
@@ -100,12 +101,10 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
         })}
       </div>
       <p className="text-xs text-slate-500">
-        แตะ “เริ่มตี” ตอนลงคอร์ท และ “ตีแล้ว” เมื่อจบเกม คอร์ทไหนว่างก่อนเริ่มเกมถัดไปได้เลยไม่ต้องรอคอร์ทอื่น
-        · แตะชื่อในเกมที่ยังไม่จบเพื่อเปลี่ยนคน · ตีครบทุกรอบก่อนหมดเวลา ระบบจัดรอบใหม่ให้ต่อเอง
-        เกมที่เริ่มหรือจบแล้วจะไม่ถูกเปลี่ยน และนับเป็นประวัติตอนจัดคู่ใหม่
+        กด “ตีแล้ว” เมื่อจบเกม คอร์ทไหนว่างก่อนเริ่มเกมถัดไปได้เลย · “สุ่มคู่ใหม่” เอาคนที่พักมาลงคอร์ทนั้นแทน ·
+        แตะชื่อเพื่อเปลี่ยนคน · ตีครบทุกรอบก่อนหมดเวลา ระบบเพิ่มรอบให้เอง
       </p>
 
-      {doneCount === session.rounds.length && addBar}
 
       {ordered.map((r, i) => {
         const allPlayed = isDone(r);
@@ -113,7 +112,6 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
         const firstDone = allPlayed && (i === 0 || !isDone(ordered[i - 1]));
         return (
           <Fragment key={r.index}>
-            {firstDone && doneCount < session.rounds.length && addBar}
             {firstDone && <h3 className="pt-2 text-sm font-semibold text-slate-500">ตีจบแล้ว ({doneCount} รอบ)</h3>}
             <section
                 id={`round-${r.index + 1}`}
@@ -208,7 +206,6 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
           </Fragment>
         );
       })}
-      {doneCount === 0 && addBar}
 
       {editing && (
         <SwapSheet
@@ -356,7 +353,7 @@ function Team({
 
 /**
  * One court in a round: team A on top, team B below, and its state:
- * not started → on court (เริ่มตี) → played (ตีแล้ว).
+ * not played (ตีแล้ว / สุ่มคู่ใหม่) → played. A game is "on court" once another court in its round finishes.
  */
 function CourtColumn({
   match,
