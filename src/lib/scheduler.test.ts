@@ -161,4 +161,60 @@ describe("planSchedule", () => {
       expect(all).not.toContain("p1");
     }
   });
+
+  it("keeps a game still on court and starts the free courts without its players", () => {
+    const players = "abcdefghijklmno".split("");
+    let rounds = planSchedule({ totalRounds: 5, courts: 3, participants: everyone(players), seed: 21 });
+    // Courts 1-2 of round 1 are done; court 3 is still playing.
+    rounds = rounds.map((r) =>
+      r.index === 0
+        ? { ...r, matches: r.matches.map((m) => (m.court < 3 ? { ...m, played: true } : { ...m, playing: true })) }
+        : r,
+    );
+    const onCourt = rounds[0].matches[2];
+    const stillPlaying = [...onCourt.teamA, ...onCourt.teamB];
+
+    const replanned = planSchedule({
+      totalRounds: 5,
+      courts: 3,
+      participants: everyone(players),
+      existingRounds: rounds,
+      seed: 22,
+    });
+    expect(replanned[0]).toEqual(rounds[0]);
+    // Courts 1-2 start right away, so nobody still on court 3 is in those games.
+    const freeCourtGames = replanned[1].matches.filter((m) => m.court !== onCourt.court);
+    expect(freeCourtGames).toHaveLength(2);
+    for (const m of freeCourtGames) for (const p of stillPlaying) expect([...m.teamA, ...m.teamB]).not.toContain(p);
+    // Court 3 still gets its next game for when it frees up.
+    expect(replanned[1].matches).toHaveLength(3);
+    // The game on court counts as history: its pairs are not repeated in round 2.
+    for (const m of replanned[1].matches) {
+      for (const team of [m.teamA, m.teamB]) {
+        expect(pairKey(...team)).not.toBe(pairKey(...onCourt.teamA));
+        expect(pairKey(...team)).not.toBe(pairKey(...onCourt.teamB));
+      }
+    }
+    expectValidRounds(replanned, 3);
+  });
+
+  it("refills a court whose game was cancelled in a partly played round", () => {
+    const players = ids(11);
+    let rounds = planSchedule({ totalRounds: 3, courts: 2, participants: everyone(players), seed: 31 });
+    rounds = rounds.map((r) =>
+      r.index === 0 ? { ...r, matches: [{ ...r.matches[0], played: true }, r.matches[1]] } : r,
+    );
+    const replanned = planSchedule({
+      totalRounds: 3,
+      courts: 2,
+      participants: everyone(players),
+      existingRounds: rounds,
+      seed: 32,
+    });
+    expect(replanned[0].matches).toHaveLength(2);
+    expect(replanned[0].matches[0]).toEqual(rounds[0].matches[0]);
+    expect(replanned[0].matches[1].played).toBe(false);
+    expectValidRounds(replanned, 2);
+  });
 });
+

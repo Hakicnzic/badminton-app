@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { firstOpenRound, planSchedule } from "@/lib/scheduler";
+import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/scheduler";
 import { randomId, randomSeed } from "@/lib/random";
 import type { Match, Player, PlayerId, Session } from "@/lib/types";
 
@@ -39,6 +39,13 @@ interface AppState {
   updateSettings: (id: string, patch: SettingsPatch) => void;
 
   setMatchPlayed: (sessionId: string, matchId: string, played: boolean) => void;
+  /**
+   * A game is on court now: keep it, and if a free court's next game needs one of
+   * its players, pair the not-yet-started games again around them.
+   */
+  setMatchPlaying: (sessionId: string, matchId: string) => void;
+  /** A game left over in a partly played round will not be played: pair that court again. */
+  cancelMatch: (sessionId: string, matchId: string) => void;
   /** Marks every game in rounds 0..roundIndex as played, and the rest as not played. */
   setPlayedThrough: (sessionId: string, roundIndex: number) => void;
 
@@ -59,9 +66,9 @@ function priorMatchesFor(sessions: Session[], current: Session): Pick<Match, "te
     .flatMap((s) => s.rounds.flatMap((r) => r.matches.filter((m) => m.played)));
 }
 
-function plan(session: Session, sessions: Session[]): Session {
+function plan(session: Session, sessions: Session[], avoid: Pick<Match, "teamA" | "teamB">[] = []): Session {
   const checkedIn = session.participants.filter((p) => p.active).length;
-  const anyPlayed = session.rounds.some((r) => r.matches.some((m) => m.played));
+  const anyPlayed = session.rounds.some((r) => r.matches.some(isLocked));
   // Nothing to schedule until at least one game's worth of people have checked in.
   if (checkedIn < 4 && !anyPlayed) return { ...session, rounds: [], needsReplan: false };
   const rounds = planSchedule({
@@ -69,7 +76,7 @@ function plan(session: Session, sessions: Session[]): Session {
     courts: session.courts,
     participants: session.participants,
     existingRounds: session.rounds,
-    priorMatches: priorMatchesFor(sessions, session),
+    priorMatches: [...priorMatchesFor(sessions, session), ...avoid],
     seed: randomSeed(),
   });
   return { ...session, rounds, needsReplan: false };
@@ -143,16 +150,50 @@ export const useAppStore = create<AppState>()(
             ...s,
             rounds: s.rounds.map((r) => ({
               ...r,
-              matches: r.matches.map((m) => (m.id === matchId ? { ...m, played } : m)),
+              matches: r.matches.map((m) => (m.id === matchId ? { ...m, played, playing: false } : m)),
             })),
           })),
+
+        setMatchPlaying: (sessionId, matchId) => {
+          const sessions = get().sessions;
+          updateSession(sessionId, (s) => {
+            const next = {
+              ...s,
+              rounds: s.rounds.map((r) => ({
+                ...r,
+                matches: r.matches.map((m) => (m.id === matchId ? { ...m, played: false, playing: true } : m)),
+              })),
+            };
+            // Only reshuffle when we must, so games people are walking onto stay put.
+            return hasCourtConflict(next.rounds) ? plan(next, sessions) : next;
+          });
+        },
+
+        cancelMatch: (sessionId, matchId) => {
+          const sessions = get().sessions;
+          // An unplayed, not-on-court game is not kept by the planner, so replanning pairs that court afresh.
+          updateSession(sessionId, (s) => {
+            const cancelled = s.rounds.flatMap((r) => r.matches).find((m) => m.id === matchId);
+            const next = {
+              ...s,
+              rounds: s.rounds.map((r) => ({
+                ...r,
+                matches: r.matches.map((m) => (m.id === matchId ? { ...m, played: false, playing: false } : m)),
+              })),
+            };
+            // Nudge away from making the very same game again.
+            return plan(next, sessions, cancelled ? [cancelled] : []);
+          });
+        },
 
         setPlayedThrough: (sessionId, roundIndex) =>
           updateSession(sessionId, (s) => ({
             ...s,
             rounds: s.rounds.map((r) => ({
               ...r,
-              matches: r.matches.map((m) => ({ ...m, played: r.index <= roundIndex })),
+              matches: r.matches.map((m) =>
+                r.index <= roundIndex ? { ...m, played: true, playing: false } : { ...m, played: false },
+              ),
             })),
           })),
 

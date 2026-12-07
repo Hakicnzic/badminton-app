@@ -28,6 +28,29 @@ export function roundsFor(durationMinutes: number, minutesPerGame: number): numb
   return Math.max(0, Math.floor(durationMinutes / minutesPerGame));
 }
 
+/** A game that must not be changed: already played, or being played now. */
+export function isLocked(m: Match): boolean {
+  return m.played || !!m.playing;
+}
+
+/**
+ * True when a game on court still has players who are also in a not-yet-started
+ * game of the next round on another court (that court can't start yet).
+ */
+export function hasCourtConflict(rounds: Round[]): boolean {
+  for (let i = 0; i + 1 < rounds.length; i++) {
+    const live = rounds[i].matches.filter((m) => m.playing && !m.played);
+    if (live.length === 0) continue;
+    const onCourt = new Set(live.flatMap((m) => [...m.teamA, ...m.teamB]));
+    const busyCourts = new Set(live.map((m) => m.court));
+    for (const m of rounds[i + 1].matches) {
+      if (isLocked(m) || busyCourts.has(m.court)) continue;
+      if ([...m.teamA, ...m.teamB].some((p) => onCourt.has(p))) return true;
+    }
+  }
+  return false;
+}
+
 /** How many leading rounds are fully played. */
 export function playedRoundCount(rounds: Round[]): number {
   let n = 0;
@@ -44,10 +67,10 @@ export function firstOpenRound(rounds: Round[]): number {
   return i === -1 ? rounds.length : i;
 }
 
-/** Last round index holding a played game, or -1. */
+/** Last round index holding a played or in-progress game, or -1. */
 function lastPlayedRound(rounds: Round[]): number {
   for (let i = rounds.length - 1; i >= 0; i--) {
-    if (rounds[i].matches.some((m) => m.played)) return i;
+    if (rounds[i].matches.some(isLocked)) return i;
   }
   return -1;
 }
@@ -183,18 +206,43 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
   const courts = Math.max(0, Math.floor(input.courts));
   const rounds: Round[] = [];
 
-  // Played games anywhere in the schedule count as history from the start.
-  for (const r of existing) for (const m of r.matches) if (m.played) h.addMatch(m);
+  // Played and in-progress games anywhere in the schedule count as history from the start.
+  for (const r of existing) for (const m of r.matches) if (isLocked(m)) h.addMatch(m);
+
+  // Games from the previous round that are still on court. The other courts start
+  // their next game without those players; the busy court's next game may use them,
+  // since it only starts once that court is free.
+  let stillOnCourt = new Set<PlayerId>();
+  let busyCourts = new Set<number>();
+  const carryOver = (matches: Match[]) => {
+    const live = matches.filter((m) => m.playing && !m.played);
+    stillOnCourt = new Set(live.flatMap((m) => [...m.teamA, ...m.teamB]));
+    busyCourts = new Set(live.map((m) => m.court));
+  };
+
+  const makeGames = (players: PlayerId[], courtNumbers: number[]): Match[] => {
+    const { matches: groups } = assignTeams(players, h, rng, players.length <= 8 ? 12 : 6);
+    const made: Match[] = groups.map((g, i) => ({
+      id: randomId(rng),
+      court: courtNumbers[i],
+      teamA: [g[0], g[1]],
+      teamB: [g[2], g[3]],
+      played: false,
+    }));
+    for (const m of made) h.addMatch(m);
+    return made;
+  };
 
   for (let ri = 0; ri < roundCount; ri++) {
     const old = existing[ri];
-    const fixed = old ? old.matches.filter((m) => m.played) : [];
+    const fixed = old ? old.matches.filter(isLocked) : [];
 
     if (old && old.matches.length > 0 && fixed.length === old.matches.length) {
-      // Fully played round: keep it as is.
+      // Every game in this round is played or on court: keep it as is.
       rounds.push(old);
       const playing = new Set(fixed.flatMap((m) => [...m.teamA, ...m.teamB]));
       updateFairness(fair, [...playing, ...old.resting], playing);
+      carryOver(fixed);
       continue;
     }
 
@@ -202,31 +250,29 @@ function planOnce(input: PlanInput, rng: () => number, base: History): Attempt {
     const pool = input.participants
       .filter((p) => p.active && p.joinedRound <= ri && !busy.has(p.playerId))
       .map((p) => p.playerId);
-    const freeCourts = Math.max(0, courts - fixed.length);
-    const games = Math.min(freeCourts, Math.floor(pool.length / 4));
-    const { playing, resting } = pickPlayers(pool, games * 4, fair, rng);
-
-    const { matches: groups } = assignTeams(playing, h, rng, playing.length <= 8 ? 12 : 6);
     const usedCourts = new Set(fixed.map((m) => m.court));
-    const openCourts: number[] = [];
-    for (let c = 1; openCourts.length < groups.length; c++) if (!usedCourts.has(c)) openCourts.push(c);
+    const open = Array.from({ length: courts }, (_, i) => i + 1).filter((c) => !usedCourts.has(c));
+    const freeNow = open.filter((c) => !busyCourts.has(c));
+    const freeLater = open.filter((c) => busyCourts.has(c));
 
-    const fresh: Match[] = groups.map((g, i) => ({
-      id: randomId(rng),
-      court: openCourts[i],
-      teamA: [g[0], g[1]],
-      teamB: [g[2], g[3]],
-      played: false,
-    }));
-    for (const m of fresh) h.addMatch(m);
+    // Courts that are free now: nobody who is still on court.
+    const ready = pool.filter((p) => !stillOnCourt.has(p));
+    const first = pickPlayers(ready, Math.min(freeNow.length, Math.floor(ready.length / 4)) * 4, fair, rng);
+    const freshNow = makeGames(first.playing, freeNow);
 
-    const playingSet = new Set([...busy, ...playing]);
+    // Courts still busy: anyone left, including the players finishing there.
+    const rest = [...first.resting, ...pool.filter((p) => stillOnCourt.has(p))];
+    const second = pickPlayers(rest, Math.min(freeLater.length, Math.floor(rest.length / 4)) * 4, fair, rng);
+    const freshLater = makeGames(second.playing, freeLater);
+
+    const playingSet = new Set([...busy, ...first.playing, ...second.playing]);
     updateFairness(fair, [...busy, ...pool], playingSet);
+    carryOver(fixed);
 
     rounds.push({
       index: ri,
-      matches: [...fixed, ...fresh].sort((a, b) => a.court - b.court),
-      resting,
+      matches: [...fixed, ...freshNow, ...freshLater].sort((a, b) => a.court - b.court),
+      resting: second.resting,
     });
   }
 
@@ -244,7 +290,7 @@ function better(a: Attempt["score"], b: Attempt["score"]): boolean {
 }
 
 /**
- * Make (or remake) the whole schedule. Games marked played in `existingRounds`
+ * Make (or remake) the whole schedule. Games marked played or playing in `existingRounds`
  * stay where they are and count as history; everything else is planned afresh.
  */
 export function planSchedule(input: PlanInput): Round[] {

@@ -1,7 +1,7 @@
 "use client";
 
 import { History } from "@/lib/history";
-import { firstOpenRound } from "@/lib/scheduler";
+import { firstOpenRound, isLocked } from "@/lib/scheduler";
 import type { Match, PlayerId, Session } from "@/lib/types";
 import { useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { Button, Card, formatMinutes } from "./ui";
@@ -35,6 +35,8 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const name = usePlayerNames();
   const setMatchPlayed = useAppStore((s) => s.setMatchPlayed);
   const setPlayedThrough = useAppStore((s) => s.setPlayedThrough);
+  const setMatchPlaying = useAppStore((s) => s.setMatchPlaying);
+  const cancelMatch = useAppStore((s) => s.cancelMatch);
   const notes = annotate(session);
   const current = firstOpenRound(session.rounds);
 
@@ -74,7 +76,8 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
         })}
       </div>
       <p className="text-xs text-slate-500">
-        แตะ “ตีแล้ว” เมื่อจบเกม — เกมที่ตีแล้วจะถูกล็อกและนับเป็นประวัติเวลาจัดคู่ใหม่
+        แตะ “เริ่มตี” ตอนลงคอร์ท และ “ตีแล้ว” เมื่อจบเกม คอร์ทไหนว่างก่อนเริ่มเกมถัดไปได้เลยไม่ต้องรอคอร์ทอื่น
+        เกมที่เริ่มหรือจบแล้วจะไม่ถูกเปลี่ยน และนับเป็นประวัติตอนจัดคู่ใหม่
       </p>
 
       {session.rounds.map((r) => {
@@ -125,15 +128,24 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
                   className="grid gap-1.5 p-2 sm:gap-2 sm:p-3"
                   style={{ gridTemplateColumns: `repeat(${r.matches.length}, minmax(6.75rem, 1fr))` }}
                 >
-                  {r.matches.map((m) => (
-                    <CourtColumn
-                      key={m.id}
-                      match={m}
-                      note={notes.get(m.id)}
-                      name={name}
-                      onToggle={(played) => setMatchPlayed(session.id, m.id, played)}
-                    />
-                  ))}
+                  {r.matches.map((m) => {
+                    const prev = session.rounds[r.index - 1];
+                    const waiting = !!prev?.matches.some((x) => x.court === m.court && x.playing && !x.played);
+                    const othersDone = r.matches.some((x) => x.id !== m.id && x.played);
+                    return (
+                      <CourtColumn
+                        key={m.id}
+                        match={m}
+                        note={notes.get(m.id)}
+                        name={name}
+                        waitingForRound={waiting ? r.index : null}
+                        ask={othersDone && !isLocked(m) && !waiting}
+                        onPlayed={(played) => setMatchPlayed(session.id, m.id, played)}
+                        onStart={() => setMatchPlaying(session.id, m.id)}
+                        onCancel={() => cancelMatch(session.id, m.id)}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -183,26 +195,43 @@ function Team({
   );
 }
 
-/** One court in a round: team A on top, team B below, and a played toggle. */
+/**
+ * One court in a round: team A on top, team B below, and its state:
+ * not started → on court (เริ่มตี) → played (ตีแล้ว).
+ */
 function CourtColumn({
   match,
   note,
   name,
-  onToggle,
+  waitingForRound,
+  ask,
+  onPlayed,
+  onStart,
+  onCancel,
 }: {
   match: Match;
   note?: MatchNote;
   name: (id: PlayerId) => string;
-  onToggle: (played: boolean) => void;
+  /** Previous game on this court (shown as round number) is still being played. */
+  waitingForRound: number | null;
+  /** Other courts in this round are done but this game is not started: ask what happened. */
+  ask: boolean;
+  onPlayed: (played: boolean) => void;
+  onStart: () => void;
+  onCancel: () => void;
 }) {
+  const playing = !!match.playing && !match.played;
   return (
     <div
       className={`flex flex-col gap-1.5 rounded-lg p-1.5 text-sm ring-1 sm:p-2 ${
-        match.played ? "bg-slate-50 opacity-70 ring-slate-200" : "ring-slate-200"
+        match.played ? "bg-slate-50 opacity-70 ring-slate-200" : playing ? "ring-2 ring-pink-400" : "ring-slate-200"
       }`}
     >
-      <div className="rounded-md bg-sky-600 py-1 text-center text-sm font-semibold text-white">
+      <div
+        className={`rounded-md py-1 text-center text-sm font-semibold text-white ${playing ? "bg-pink-500" : "bg-sky-600"}`}
+      >
         คอร์ท {match.court}
+        {playing && <span className="ml-1 text-xs font-medium">● กำลังตี</span>}
       </div>
       <Team ids={match.teamA} name={name} repeat={note?.partnerBefore[0] ?? 0} side="a" />
       <div className="-my-1 flex justify-center">
@@ -214,16 +243,83 @@ function CourtColumn({
           เคยเจอกัน: {note.rematches.map(([a, b]) => `${name(a)}–${name(b)}`).join(", ")}
         </div>
       )}
-      <button
-        type="button"
-        aria-pressed={match.played}
-        onClick={() => onToggle(!match.played)}
-        className={`mt-auto rounded-md py-1.5 text-sm font-medium ${
-          match.played ? "bg-slate-200 text-slate-600" : "text-pink-700 ring-1 ring-pink-300 hover:bg-pink-50"
-        }`}
-      >
-        {match.played ? "✓ ตีแล้ว" : "ตีแล้ว"}
-      </button>
+
+      <div className="mt-auto space-y-1.5">
+        {waitingForRound !== null && !match.played && !playing && (
+          <div className="rounded-md bg-sky-50 px-2 py-1 text-center text-xs text-sky-800">
+            รอคอร์ท {match.court} ว่าง (ยังตีรอบ {waitingForRound} อยู่)
+          </div>
+        )}
+
+        {ask && (
+          <div className="space-y-1.5 rounded-md bg-amber-50 p-1.5 ring-1 ring-amber-200">
+            <div className="text-center text-xs text-amber-900">คอร์ทอื่นตีเสร็จแล้ว เกมนี้…</div>
+            <button
+              type="button"
+              onClick={onStart}
+              className="w-full rounded-md bg-pink-500 py-1.5 text-sm font-medium text-white hover:bg-pink-600"
+            >
+              กำลังตีอยู่
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="w-full rounded-md bg-white py-1.5 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+            >
+              ยกเลิก จัดคู่ใหม่
+            </button>
+          </div>
+        )}
+
+        {match.played ? (
+          <button
+            type="button"
+            aria-pressed
+            onClick={() => onPlayed(false)}
+            className="w-full rounded-md bg-slate-200 py-1.5 text-sm font-medium text-slate-600"
+          >
+            ✓ ตีแล้ว
+          </button>
+        ) : playing ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onPlayed(true)}
+              className="w-full rounded-md bg-pink-500 py-1.5 text-sm font-medium text-white hover:bg-pink-600"
+            >
+              ตีแล้ว
+            </button>
+            <button type="button" onClick={onCancel} className="w-full text-xs text-slate-400 underline">
+              ยกเลิกเกมนี้
+            </button>
+          </>
+        ) : ask ? (
+          <button
+            type="button"
+            onClick={() => onPlayed(true)}
+            className="w-full rounded-md py-1.5 text-sm font-medium text-pink-700 ring-1 ring-pink-300 hover:bg-pink-50"
+          >
+            ตีเสร็จแล้ว
+          </button>
+        ) : (
+          <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={onStart}
+                className="rounded-md py-1.5 text-sm font-medium text-sky-700 ring-1 ring-sky-300 hover:bg-sky-50"
+              >
+                เริ่มตี
+              </button>
+              <button
+                type="button"
+                onClick={() => onPlayed(true)}
+                className="rounded-md py-1.5 text-sm font-medium text-pink-700 ring-1 ring-pink-300 hover:bg-pink-50"
+              >
+                ตีแล้ว
+              </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

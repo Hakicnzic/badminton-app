@@ -26,6 +26,11 @@ export interface Match {
   teamB: [PlayerId, PlayerId];
   /** Marked as already played. Played games are never rescheduled. */
   played: boolean;
+  /**
+   * On court right now. Kept like a played game (and counted as history),
+   * and its players are left out of the next round so free courts can start without waiting.
+   */
+  playing?: boolean;
 }
 
 export interface Round {
