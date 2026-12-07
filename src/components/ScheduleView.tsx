@@ -3,7 +3,7 @@
 import { History, pairKey } from "@/lib/history";
 import { firstOpenRound, isLocked } from "@/lib/scheduler";
 import type { Match, PlayerId, Round, Session } from "@/lib/types";
-import { useAppStore, usePlayerNames } from "@/store/useAppStore";
+import { sessionOver, useAppStore, usePlayerNames } from "@/store/useAppStore";
 import { Fragment, useState } from "react";
 import { Button, Card } from "./ui";
 
@@ -39,6 +39,7 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
   const setMatchPlaying = useAppStore((s) => s.setMatchPlaying);
   const cancelMatch = useAppStore((s) => s.cancelMatch);
   const swapPlayer = useAppStore((s) => s.swapPlayer);
+  const addRound = useAppStore((s) => s.addRound);
   const [editing, setEditing] = useState<{ round: number; playerId: PlayerId } | null>(null);
   const notes = annotate(session);
   const current = firstOpenRound(session.rounds);
@@ -87,9 +88,19 @@ export function ScheduleView({ session, onCheckIn }: { session: Session; onCheck
       </div>
       <p className="text-xs text-slate-500">
         แตะ “เริ่มตี” ตอนลงคอร์ท และ “ตีแล้ว” เมื่อจบเกม คอร์ทไหนว่างก่อนเริ่มเกมถัดไปได้เลยไม่ต้องรอคอร์ทอื่น
-        · แตะชื่อในเกมที่ยังไม่จบเพื่อเปลี่ยนคน
+        · แตะชื่อในเกมที่ยังไม่จบเพื่อเปลี่ยนคน · ตีครบทุกรอบก่อนหมดเวลา ระบบจัดรอบใหม่ให้ต่อเอง
         เกมที่เริ่มหรือจบแล้วจะไม่ถูกเปลี่ยน และนับเป็นประวัติตอนจัดคู่ใหม่
       </p>
+
+      {doneCount === session.rounds.length && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-pink-50 to-sky-50 p-3 ring-1 ring-pink-200">
+          <span className="text-sm text-slate-700">
+            ตีครบทุกรอบแล้ว
+            {sessionOver(session) ? " และเลยเวลาเลิกแล้ว" : ""} — ยังตีต่อได้ ระบบจะจัดคู่ต่อจากประวัติทั้งหมด
+          </span>
+          <Button onClick={() => addRound(session.id)}>+ จัดเพิ่มอีกรอบ</Button>
+        </div>
+      )}
 
       {ordered.map((r, i) => {
         const allPlayed = isDone(r);

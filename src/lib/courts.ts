@@ -68,10 +68,13 @@ export function maxCourts(bookings: CourtBooking[]): number {
 /** Which courts each round can use, from the round's place in time. */
 export function courtsByRound(session: Session, rounds: number): number[][] {
   const bookings = sessionBookings(session);
-  const { start } = bookingWindow(bookings);
+  const { start, end } = bookingWindow(bookings);
+  const mpg = session.minutesPerGame;
+  // Extra rounds (games ran faster than planned) use the courts booked at the end.
+  const last = courtsAt(bookings, Math.max(start, end - mpg), end);
   return Array.from({ length: rounds }, (_, r) => {
-    const from = start + r * session.minutesPerGame;
-    return courtsAt(bookings, from, from + session.minutesPerGame);
+    const from = start + r * mpg;
+    return from + mpg > end ? last : courtsAt(bookings, from, from + mpg);
   });
 }
 

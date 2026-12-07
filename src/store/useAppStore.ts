@@ -6,7 +6,7 @@ import { firstOpenRound, hasCourtConflict, isLocked, planSchedule } from "@/lib/
 import { randomId, randomSeed } from "@/lib/random";
 import { courtsByRound, fromBookings } from "@/lib/courts";
 import type { CourtBooking, Expense, Match, Participant, Player, PlayerId, Session } from "@/lib/types";
-import { arrivalHourNow, computeBill, leaveHourNow } from "@/lib/billing";
+import { arrivalHourNow, computeBill, leaveHourNow, sessionTimes } from "@/lib/billing";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -57,6 +57,8 @@ interface AppState {
   setMatchPlaying: (sessionId: string, matchId: string) => void;
   /** A game left over in a partly played round will not be played: pair that court again. */
   cancelMatch: (sessionId: string, matchId: string) => void;
+  /** Pair one more round after the last one. */
+  addRound: (sessionId: string) => void;
   /** Marks every game in rounds 0..roundIndex as played, and the rest as not played. */
   setPlayedThrough: (sessionId: string, roundIndex: number) => void;
 
@@ -129,6 +131,25 @@ function plan(session: Session, sessions: Session[], avoid: Pick<Match, "teamA" 
     seed: randomSeed(),
   });
   return { ...session, rounds, needsReplan: false };
+}
+
+/**
+ * Every round is played but there is still time on the clock: pair one more round
+ * straight away, using everything played so far.
+ */
+function extendIfAllPlayed(session: Session, sessions: Session[], now = new Date()): Session {
+  const allPlayed =
+    session.rounds.length > 0 && session.rounds.every((r) => r.matches.length > 0 && r.matches.every((m) => m.played));
+  if (!allPlayed || sessionOver(session, now)) return session;
+  return plan({ ...session, totalRounds: session.rounds.length + 1 }, sessions);
+}
+
+/** The device clock is past the session's end time (a time before the start counts as not over). */
+export function sessionOver(session: Session, now = new Date()): boolean {
+  const { start, end } = sessionTimes(session);
+  let t = now.getHours() * 60 + now.getMinutes();
+  if (t < start - 6 * 60) t += 1440;
+  return t >= end;
 }
 
 export const useAppStore = create<AppState>()(
@@ -204,14 +225,26 @@ export const useAppStore = create<AppState>()(
             return changesSchedule ? { ...next, needsReplan: true } : next;
           }),
 
-        setMatchPlayed: (sessionId, matchId, played) =>
-          updateSession(sessionId, (s) => ({
-            ...s,
-            rounds: s.rounds.map((r) => ({
-              ...r,
-              matches: r.matches.map((m) => (m.id === matchId ? { ...m, played, playing: false } : m)),
-            })),
-          })),
+        setMatchPlayed: (sessionId, matchId, played) => {
+          const sessions = get().sessions;
+          updateSession(sessionId, (s) =>
+            extendIfAllPlayed(
+              {
+                ...s,
+                rounds: s.rounds.map((r) => ({
+                  ...r,
+                  matches: r.matches.map((m) => (m.id === matchId ? { ...m, played, playing: false } : m)),
+                })),
+              },
+              sessions,
+            ),
+          );
+        },
+
+        addRound: (sessionId) => {
+          const sessions = get().sessions;
+          updateSession(sessionId, (s) => plan({ ...s, totalRounds: Math.max(s.totalRounds, s.rounds.length) + 1 }, sessions));
+        },
 
         setMatchPlaying: (sessionId, matchId) => {
           const sessions = get().sessions;
@@ -245,16 +278,23 @@ export const useAppStore = create<AppState>()(
           });
         },
 
-        setPlayedThrough: (sessionId, roundIndex) =>
-          updateSession(sessionId, (s) => ({
-            ...s,
-            rounds: s.rounds.map((r) => ({
-              ...r,
-              matches: r.matches.map((m) =>
-                r.index <= roundIndex ? { ...m, played: true, playing: false } : { ...m, played: false },
-              ),
-            })),
-          })),
+        setPlayedThrough: (sessionId, roundIndex) => {
+          const sessions = get().sessions;
+          updateSession(sessionId, (s) =>
+            extendIfAllPlayed(
+              {
+                ...s,
+                rounds: s.rounds.map((r) => ({
+                  ...r,
+                  matches: r.matches.map((m) =>
+                    r.index <= roundIndex ? { ...m, played: true, playing: false } : { ...m, played: false },
+                  ),
+                })),
+              },
+              sessions,
+            ),
+          );
+        },
 
         checkIn: (sessionId, playerId) =>
           updateSession(sessionId, (s) => {
