@@ -24,7 +24,7 @@ export function NewSessionForm() {
     { id: "c1", court: 1, start: "18:00", end: "21:00" },
     { id: "c2", court: 2, start: "18:00", end: "21:00" },
   ]);
-  const [minutesPerGame, setMinutesPerGame] = useState(15);
+  const [minutesPerGame, setMinutesPerGame] = useState(10);
   const [roundsOverride, setRoundsOverride] = useState<number | null>(null);
   const [useGlobalHistory, setUseGlobalHistory] = useState(false);
 
